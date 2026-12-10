@@ -73,21 +73,25 @@ func TestInTempDir(t *testing.T) {
 	}
 }
 
-func TestInGoBuildCache(t *testing.T) {
-	// Новый `go run` собирает в кэш сборки (~/.cache/go-build/…): оттуда
-	// launcher тоже не должен указывать на программу.
+func TestInUserCache(t *testing.T) {
+	// `go run` собирает в кэш сборки (~/.cache/go-build/…), а релизные прогоны
+	// кладут сборки в другие каталоги кэша: оттуда launcher не должен
+	// указывать на программу — кэш выметается не спрашивая.
 	cache, err := os.UserCacheDir()
 	if err != nil {
 		t.Skip("нет пользовательского каталога кэша")
 	}
-	if !inGoBuildCache(filepath.Join(cache, "go-build", "2f", "xxx-d", "gramofon")) {
+	if !inUserCache(filepath.Join(cache, "go-build", "2f", "xxx-d", "gramofon")) {
 		t.Error("файл в кэше сборки Go не распознан")
 	}
-	if inGoBuildCache(filepath.Join(cache, "Gramofon", "gramofon")) {
-		t.Error("чужой каталог в кэше принят за кэш сборки")
+	if !inUserCache(filepath.Join(cache, "gramofon-release", "gramofon")) {
+		t.Error("файл в другом каталоге кэша не распознан")
 	}
-	if inGoBuildCache("/opt/gramofon") {
-		t.Error("постоянный путь принят за кэш сборки")
+	if inUserCache(filepath.Join(filepath.Dir(cache), "Gramofon", "gramofon")) {
+		t.Error("каталог данных рядом с кэшем принят за кэш")
+	}
+	if inUserCache("/opt/gramofon") {
+		t.Error("постоянный путь принят за кэш")
 	}
 }
 

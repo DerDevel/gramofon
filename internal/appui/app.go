@@ -489,6 +489,21 @@ func cacheLimit(s settings.Settings) int64 {
 	return int64(max(s.CacheLimitMB, 256)) << 20
 }
 
+// shellID — корень содержимого окна: по нему фокус-страж и снимки находят
+// оболочку.
+const shellID = "shell"
+
+// windowSize — размер окна по умолчанию. GRAMOFON_WINDOW в виде «1240x1600»
+// заменяет его: так на снимках виден экран целиком, а не его первый экран.
+func windowSize() (width, height float32) {
+	width, height = 1240, 820
+	var w, h int
+	if _, err := fmt.Sscanf(os.Getenv("GRAMOFON_WINDOW"), "%dx%d", &w, &h); err == nil && w >= 980 && h >= 660 {
+		width, height = float32(w), float32(h)
+	}
+	return width, height
+}
+
 // build — корневая сборка. Вызывается заново при смене системных настроек
 // и по RequestUpdate (смена темы или акцента): палитра и таблица стилей
 // пересчитываются здесь целиком.

@@ -28,8 +28,8 @@ func Install() error {
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = resolved // symlink'ы и обёртки не должны попасть в launcher
 	}
-	if inTempDir(exe) || inGoBuildCache(exe) {
-		return nil // например, `go run`: файла не станет после перезагрузки или чистки кэша сборки
+	if inTempDir(exe) || inUserCache(exe) {
+		return nil // например, `go run`: файла не станет после перезагрузки или чистки кэша
 	}
 	return install(dataHome(), exe)
 }
@@ -44,16 +44,16 @@ func inTempDir(path string) bool {
 	return strings.HasPrefix(path+string(filepath.Separator), tmp+string(filepath.Separator))
 }
 
-// inGoBuildCache сообщает, что программа лежит в кэше сборки Go: `go run`
-// собирает её туда, и после `go clean -cache` launcher стал бы мёртвой
-// ссылкой. Однажды такой launcher уже получился — и пережил исправление.
-func inGoBuildCache(path string) bool {
+// inUserCache сообщает, что программа лежит в пользовательском кэше
+// (~/.cache): и кэш сборки Go, куда её кладёт `go run`, и любые другие
+// каталоги вроде релизных сборок — система и чистки выметают их не спрашивая,
+// и launcher, однажды поставленный на такой файл, пережил исправление.
+func inUserCache(path string) bool {
 	base, err := os.UserCacheDir()
 	if err != nil {
 		return false
 	}
-	sep := string(filepath.Separator)
-	return strings.HasPrefix(path+sep, filepath.Join(base, "go-build")+sep)
+	return strings.HasPrefix(path+string(filepath.Separator), base+string(filepath.Separator))
 }
 
 // install — сама установка; каталог и путь к программе задаются явно,

@@ -1,3 +1,5 @@
+//go:build gramofon_dev
+
 package appui
 
 import (
@@ -5,7 +7,6 @@ import (
 	"fmt"
 	"image/png"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/golang-gui/goui/gui"
@@ -14,21 +15,20 @@ import (
 	"gramofon/internal/tgapi"
 )
 
-// Служебный режим снимков: если задан GRAMOFON_SNAPSHOT_DIR, приложение
-// проходит сценарий «главная → поиск → воспроизведение → медиатека →
-// настройки → тёмная тема», сохраняет PNG каждого экрана и завершается.
-// Так вёрстку можно проверить без участия человека. Для экранов, которые
-// зависят от настоящего аккаунта, есть периодические снимки (startCapture).
-
-const shellID = "shell" // корень содержимого окна
+// Служебный режим снимков: только в сборке с тегом gramofon_dev. Если задан
+// GRAMOFON_SNAPSHOT_DIR, приложение проходит сценарий «главная → поиск →
+// воспроизведение → медиатека → настройки → тёмная тема», сохраняет PNG
+// каждого экрана и завершается. Так вёрстку можно проверить без участия
+// человека. Для экранов, которые зависят от настоящего аккаунта, есть
+// периодические снимки (startCapture).
 
 // startCapture снимает окно каждые несколько секунд: GRAMOFON_CAPTURE_DIR —
 // каталог, GRAMOFON_CAPTURE_EVERY — период (по умолчанию 5s). В отличие от
 // сценария работает и с настоящим Telegram: экраном управляют вручную или
 // через протокол автоматизации, а снимки копятся в каталоге.
 func (a *App) startCapture() {
-	dir := os.Getenv("GRAMOFON_CAPTURE_DIR")
-	if dir == "" {
+	root, ok := snapshotRoot(os.Getenv("GRAMOFON_CAPTURE_DIR"))
+	if !ok {
 		return
 	}
 	const count = 60 // хватает на пять минут при периоде по умолчанию
@@ -37,19 +37,8 @@ func (a *App) startCapture() {
 		every = d
 	}
 	for i := range count {
-		a.app.TimeoutFunc(time.Duration(i+1)*every, func() { a.capture(dir, fmt.Sprintf("cap-%03d", i)) }) // нулевая задержка запрещена
+		a.app.TimeoutFunc(time.Duration(i+1)*every, func() { a.snapshot(root, fmt.Sprintf("cap-%03d", i)) }) // нулевая задержка запрещена
 	}
-}
-
-// windowSize — размер окна по умолчанию. GRAMOFON_WINDOW в виде «1240x1600»
-// заменяет его: так на снимках виден экран целиком, а не его первый экран.
-func windowSize() (width, height float32) {
-	width, height = 1240, 820
-	var w, h int
-	if _, err := fmt.Sscanf(os.Getenv("GRAMOFON_WINDOW"), "%dx%d", &w, &h); err == nil && w >= 980 && h >= 660 {
-		width, height = float32(w), float32(h)
-	}
-	return width, height
 }
 
 type snapshotStep struct {
@@ -60,8 +49,8 @@ type snapshotStep struct {
 // startSnapshots планирует сценарий снимков после первого кадра окна.
 func (a *App) startSnapshots() {
 	a.startCapture()
-	dir := os.Getenv("GRAMOFON_SNAPSHOT_DIR")
-	if dir == "" {
+	root, ok := snapshotRoot(os.Getenv("GRAMOFON_SNAPSHOT_DIR"))
+	if !ok {
 		return
 	}
 	demo, ok := a.gateway().(*tgapi.Demo)
@@ -120,9 +109,23 @@ func (a *App) startSnapshots() {
 	for i, s := range steps {
 		at := time.Duration(i) * (settle + pause)
 		a.app.TimeoutFunc(at+pause, s.do)
-		a.app.TimeoutFunc(at+pause+settle, func() { a.capture(dir, s.name) })
+		a.app.TimeoutFunc(at+pause+settle, func() { a.snapshot(root, s.name) })
 	}
 	a.app.TimeoutFunc(time.Duration(len(steps))*(settle+pause)+settle, a.app.Quit)
+}
+
+// snapshotRoot открывает каталог снимков для записи через os.Root. Запись
+// через Root возможна только внутрь каталога — файл не окажется снаружи,
+// каким бы ни был путь из окружения; каталог должен существовать заранее.
+func snapshotRoot(dir string) (*os.Root, bool) {
+	if dir == "" {
+		return nil, false
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, false
+	}
+	return root, true
 }
 
 // scrollPage прокручивает экран на высоту y — иначе на снимках виден только
@@ -133,8 +136,14 @@ func (a *App) scrollPage(y float32) {
 	}
 }
 
-// capture рендерит оболочку окна в PNG; вызывается в потоке интерфейса.
-func (a *App) capture(dir, name string) {
+// snapshot рендерит оболочку окна в PNG; вызывается в потоке интерфейса.
+// Пишет через os.Root, поэтому файл не может оказаться вне каталога снимков;
+// имя — из безопасного набора (латиница, цифры, дефис), его дают сценарные
+// константы, а не окружение.
+func (a *App) snapshot(root *os.Root, name string) {
+	if !safeSnapshotName(name) {
+		return
+	}
 	w := a.app.FindWidget("main", shellID)
 	if w == nil {
 		return
@@ -143,10 +152,26 @@ func (a *App) capture(dir, name string) {
 	if err != nil {
 		return
 	}
-	f, err := os.Create(filepath.Join(dir, name+".png")) //nolint:gosec // путь задаётся переменной окружения для разработки
+	f, err := root.Create(name + ".png")
 	if err != nil {
 		return
 	}
 	defer f.Close()
 	png.Encode(f, img) //nolint:errcheck
+}
+
+// safeSnapshotName — имя снимка из безопасного набора: латиница, цифры,
+// дефис и подчёркивание. Имена сценарию дают внутренние константы.
+func safeSnapshotName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for _, r := range name {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_':
+		default:
+			return false
+		}
+	}
+	return true
 }
