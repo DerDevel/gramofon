@@ -1,0 +1,12 @@
+{
+  "FixedFileInfo": {
+    "FileVersion": {"Major": 0, "Minor": 3, "Patch": 2, "Build": 0},
+    "ProductVersion": {"Major": 0, "Minor": 3, "Patch": 2, "Build": 0}
+  },
+  "StringFileInfo": {
+    "ProductName": "Граммофон",
+    "FileDescription": "Плеер музыки из Telegram",
+    "LegalCopyright": "MIT License",
+    "OriginalFilename": "gramofon.exe"
+  }
+}

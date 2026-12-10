@@ -112,10 +112,17 @@ func (tr *transfer) run(download Downloader) {
 	err := download(tr.ctx, tr)
 	if err == nil {
 		final := tr.c.Path(tr.t)
-		if err = os.Rename(tr.path, final); err == nil {
+		if rerr := tr.c.rename(tr.path, final); rerr == nil {
 			tr.mu.Lock()
 			tr.path = final
 			tr.mu.Unlock()
+		} else {
+			// Windows не переименует файл, который держит открытым играющее
+			// чтение (Linux свободно двигает открытые файлы). Данные целы
+			// во временном файле — загрузка удалась, а перенос повторится,
+			// когда читатели закроются; иначе каждая играющая после
+			// докачки секунда кончалась бы перескоком на следующий трек.
+			tr.c.postpone(tr)
 		}
 	}
 	tr.mu.Lock()
@@ -163,10 +170,15 @@ func (tr *transfer) hold() {
 func (tr *transfer) release() {
 	tr.mu.Lock()
 	tr.holders--
-	orphan := tr.holders <= 0 && !tr.over
+	idle := tr.holders <= 0
+	orphan := idle && !tr.over
 	tr.mu.Unlock()
 	if orphan {
 		tr.cancel()
+		return
+	}
+	if idle {
+		tr.c.settle(tr) // дескриптор этого чтения мог держать отложенный перенос
 	}
 }
 
@@ -208,4 +220,45 @@ func (c *Cache) forget(tr *transfer) {
 		delete(c.live, tr.t.ID)
 	}
 	c.mu.Unlock()
+}
+
+// postpone запоминает перенос удачно скачанного файла, который не удался
+// из-за открытых читателей (Windows), чтобы повторить его, когда они закроются.
+func (c *Cache) postpone(tr *transfer) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.pending[tr] = struct{}{}
+}
+
+// settle повторяет отложенный перенос; вызывается, когда у файла не осталось
+// читателей.
+func (c *Cache) settle(tr *transfer) {
+	c.mu.Lock()
+	_, waits := c.pending[tr]
+	c.mu.Unlock()
+	if waits && tr.moveToFinal() {
+		c.mu.Lock()
+		delete(c.pending, tr)
+		c.mu.Unlock()
+	}
+}
+
+// moveToFinal переносит файл во финальное имя, если ещё не переносил. Ошибка
+// означает, что файл держат открытым, — попытка повторится при следующем
+// settle.
+func (tr *transfer) moveToFinal() bool {
+	final := tr.c.Path(tr.t)
+	tr.mu.Lock()
+	path := tr.path
+	tr.mu.Unlock()
+	if path == final {
+		return true
+	}
+	if err := tr.c.rename(path, final); err != nil {
+		return false
+	}
+	tr.mu.Lock()
+	tr.path = final
+	tr.mu.Unlock()
+	return true
 }

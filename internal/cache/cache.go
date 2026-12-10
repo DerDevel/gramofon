@@ -30,8 +30,13 @@ type Cache struct {
 	mu  sync.Mutex
 	// live — загрузки, которые идут прямо сейчас; по ним же повторные запросы
 	// присоединяются к уже начатой загрузке.
-	live  map[string]*transfer
-	limit atomic.Int64
+	live map[string]*transfer
+	// pending — удачно скачанные файлы, чей перенос во финальное имя
+	// откладывался из-за открытых читателей (Windows).
+	pending map[*transfer]struct{}
+	// rename — как переименовывать файлы: замена в тестах.
+	rename func(from, to string) error
+	limit  atomic.Int64
 }
 
 // Open создаёт каталог кэша.
@@ -39,7 +44,7 @@ func Open(dir string) (*Cache, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	c := &Cache{dir: dir, live: map[string]*transfer{}}
+	c := &Cache{dir: dir, live: map[string]*transfer{}, pending: map[*transfer]struct{}{}, rename: os.Rename}
 	c.dropInterrupted()
 	return c, nil
 }

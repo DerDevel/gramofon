@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -78,6 +79,64 @@ func whole(data string) Downloader {
 	return func(_ context.Context, dst io.WriterAt) error {
 		_, err := dst.WriteAt([]byte(data), 0)
 		return err
+	}
+}
+
+// Неудачный перенос скачанного файла во финальное имя — Windows не даёт
+// двигать файл, который держит открытым играющее чтение — не должен
+// превращаться в ошибку загрузки: трек доигрывает до конца, а перенос
+// повторяется, когда читатели закрываются. Иначе каждая играющая после
+// докачки секунда кончалась бы перескоком на следующий трек.
+func TestRenameFailureKeepsReading(t *testing.T) {
+	c, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	written := make(chan struct{}) // файл записан целиком
+	release := make(chan struct{}) // можно заканчивать загрузку
+	download := func(ctx context.Context, dst io.WriterAt) error {
+		if _, err := dst.WriteAt([]byte("123456"), 0); err != nil {
+			return err
+		}
+		close(written)
+		select {
+		case <-release:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		return nil
+	}
+	var attempts atomic.Int32
+	c.rename = func(from, to string) error {
+		if attempts.Add(1) == 1 { // первая попытка: играющее чтение держит файл
+			return errors.New("нарушение совместного доступа")
+		}
+		return os.Rename(from, to)
+	}
+	f, err := c.Get(context.Background(), song, download, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := f.Open() // читатель открывается раньше конца загрузки
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-written
+	close(release)
+	<-f.Done()
+	if err := f.Err(); err != nil {
+		t.Fatalf("неудачный перенос не должен портить загрузку: %v", err)
+	}
+	if got := readAll(t, r); got != "123456" {
+		t.Errorf("после неудачного переноса прочитано %q", got)
+	}
+	r.Close()
+	f.Release() // читателей больше нет: отложенный перенос должен удаться
+	if !c.Has(song) {
+		t.Error("после закрытия читателей файл не перенесён во финальное имя")
+	}
+	if attempts.Load() != 2 {
+		t.Errorf("попыток переноса %d, ожидалось 2", attempts.Load())
 	}
 }
 
