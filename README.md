@@ -1,3 +1,5 @@
+[English](README_EN.md) | **Русский**
+
 <div align="center">
 
 <img src="assets/icon-256.png" width="128" alt="Значок Граммофона">
@@ -86,6 +88,17 @@ CGO_ENABLED=0 go build -o gramofon ./cmd/gramofon
 Проигрываются MP3, FLAC, WAV и Ogg Vorbis. M4A/AAC и Opus не декодируются:
 приложение не запускает внешних программ вроде ffmpeg и пользуется только
 библиотеками на чистом Go. Проверено на Linux (X11 и Wayland).
+
+## Поддержать
+
+Если Граммофон вам нравится, можно поддержать разработку. Адрес в сети TON
+(подойдут TON и токены сети TON — не переводите средства в других сетях):
+
+**`UQDXrumj6AhCpKKoM0nCejpgY4HneceN-esf55KkilkK7TeM`**
+
+<p align="center">
+  <img src="assets/donation-qr.png" width="200" alt="QR-код для перевода">
+</p>
 
 ## Лицензия
 

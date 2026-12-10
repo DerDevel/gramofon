@@ -1,0 +1,107 @@
+English | [Русский](README.md)
+
+<div align="center">
+
+<img src="assets/icon-256.png" width="128" alt="Gramofon icon">
+
+# Gramofon
+
+**A Telegram music player** — all the music from your chats, channels
+and «Favorites» in a regular desktop app.
+
+[![Release](https://img.shields.io/github/v/release/DerDevel/gramofon?color=FA9000)](https://github.com/DerDevel/gramofon/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-FA9000)](LICENSE)
+[![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)](https://go.dev)
+
+Written in Go on top of the [GOUI](https://github.com/golang-gui/goui) library.
+No server involved: search, download and playback go directly to and from
+your account over MTProto.
+
+</div>
+
+| Home | Playback queue |
+|:---:|:---:|
+| ![Home](docs/screenshots/home-dark.png) | ![Queue](docs/screenshots/queue.png) |
+| **Search across Telegram** | **Library** |
+| ![Search](docs/screenshots/search.png) | ![Library](docs/screenshots/library.png) |
+| **Light theme** | **Settings** |
+| ![Light theme](docs/screenshots/home-light.png) | ![Settings](docs/screenshots/settings-dark.png) |
+
+## Features
+
+- **Music from Telegram** — your «Favorites», chats and channels: nothing to set up.
+- **Search across Telegram** — by title and artist; results appear as you type.
+- **No gaps** — the next track is prepared in advance, so transitions are instant.
+- **Playback queue** — what's playing and what's next: hearts and one-click track switching.
+- **Playlists and favorites** — your own lists, shuffle and repeat.
+- **Light and dark themes** — with a custom accent color.
+- **Desktop integration** — media keys and a media widget with cover art (MPRIS), a launcher with an icon.
+- **Demo mode** — without Telegram API keys: fictional tracks and synthesized audio, just to look around.
+
+## Installation
+
+Download the archive for your architecture from the
+[Releases](https://github.com/DerDevel/gramofon/releases/latest) page,
+unpack and run:
+
+```sh
+tar xzf gramofon-*-linux-amd64.tar.gz
+./gramofon
+```
+
+On first launch the app registers itself in the applications menu — icon
+and launcher. Afterwards you can start it from the dock like any other app.
+
+Or build from source (requires [Go](https://go.dev) 1.27+):
+
+```sh
+git clone https://github.com/DerDevel/gramofon.git
+cd gramofon
+CGO_ENABLED=0 go build -o gramofon ./cmd/gramofon
+```
+
+## Signing in to Telegram
+
+1. Get your `api_id` and `api_hash` at [my.telegram.org](https://my.telegram.org)
+   (App configuration → Create application). These are personal developer keys —
+   they are not included with the app.
+2. Provide them either way:
+   - in the login window — they will be stored in the settings on your computer;
+   - via the `GRAMOFON_API_ID` and `GRAMOFON_API_HASH` environment variables.
+3. Sign in with your phone number (the code arrives in the Telegram app)
+   or via QR code («Settings → Devices → Link Desktop Device» on your phone).
+   If your account has a two-step verification password, the app asks for it
+   right after the code.
+
+The session is saved: you don't sign in again. Without keys the app starts
+in demo mode.
+
+## Keyboard shortcuts
+
+| Keys | Action |
+|---|---|
+| `Space` | pause / play |
+| `Ctrl+→`, `Ctrl+←` | next / previous track |
+| `Enter` | full search, submit forms |
+| `Esc` | close the menu |
+
+## Formats
+
+MP3, FLAC, WAV and Ogg Vorbis are supported. M4A/AAC and Opus are not decoded:
+the app never runs external programs like ffmpeg and relies on pure-Go
+libraries only. Tested on Linux (X11 and Wayland).
+
+## Support
+
+If you enjoy Gramofon, you can support the development. TON network address
+(TON and TON-network tokens only — don't send funds from other networks):
+
+**`UQDXrumj6AhCpKKoM0nCejpgY4HneceN-esf55KkilkK7TeM`**
+
+<p align="center">
+  <img src="assets/donation-qr.png" width="200" alt="Donation QR code">
+</p>
+
+## License
+
+[MIT](LICENSE)
