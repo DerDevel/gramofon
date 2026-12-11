@@ -516,6 +516,7 @@ func (a *App) build(app ui.App) ui.RootView {
 	}
 	s := a.settings.Get()
 	a.lastSettings = s
+	lang = uiLang(s.Lang) // строки интерфейса читают его при сборке кадра
 	theme := BuildTheme(a.isDark(app, s), s.Accent)
 	a.theme.Set(theme)
 
@@ -638,14 +639,14 @@ func playingID(s player.Status) string {
 	return s.Track.ID
 }
 
-// applySettings переносит настройки в плеер; смена внешнего вида требует
-// пересборки корня — таблица стилей зависит от темы.
+// applySettings переносит настройки в плеер; смена внешнего вида или языка
+// требует пересборки корня — таблица стилей зависит от темы, строки от языка.
 func (a *App) applySettings(s settings.Settings) {
 	a.player.SetVolume(s.Volume)
 	a.player.SetRepeat(player.Repeat(s.Repeat))
 	a.player.SetShuffle(s.Shuffle)
 	a.cache.SetLimit(cacheLimit(s))
-	if s.Theme != a.lastSettings.Theme || s.Accent != a.lastSettings.Accent {
+	if s.Theme != a.lastSettings.Theme || s.Accent != a.lastSettings.Accent || s.Lang != a.lastSettings.Lang {
 		a.app.RequestUpdate()
 	}
 }
@@ -718,7 +719,7 @@ func (a *App) sendCode() {
 	a.stopQR()
 	phone := strings.TrimSpace(a.phone.Peek())
 	if phone == "" {
-		a.setAuth(AuthPhone, func(s *AuthState) { s.Error = "Введите номер телефона" })
+		a.setAuth(AuthPhone, func(s *AuthState) { s.Error = tr("Введите номер телефона") })
 		return
 	}
 	a.setAuth(AuthPhone, func(s *AuthState) { s.Busy = true; s.Phone = phone })
@@ -728,7 +729,7 @@ func (a *App) sendCode() {
 		info, err := a.gateway().SendCode(ctx, phone)
 		a.post(func() {
 			if err != nil {
-				a.setAuth(AuthPhone, func(s *AuthState) { s.Error = "Не удалось отправить код: " + err.Error() })
+				a.setAuth(AuthPhone, func(s *AuthState) { s.Error = tr("Не удалось отправить код: ") + err.Error() })
 				return
 			}
 			a.setAuth(AuthCode, func(s *AuthState) { s.Code = info })
@@ -740,7 +741,7 @@ func (a *App) signIn() {
 	st := a.auth.Peek()
 	code := strings.TrimSpace(a.code.Peek())
 	if code == "" {
-		a.setAuth(AuthCode, func(s *AuthState) { s.Error = "Введите код" })
+		a.setAuth(AuthCode, func(s *AuthState) { s.Error = tr("Введите код") })
 		return
 	}
 	a.setAuth(AuthCode, func(s *AuthState) { s.Busy = true })
@@ -790,7 +791,7 @@ func (a *App) startQR() {
 				a.setAuth(AuthPassword, nil)
 			case errors.Is(err, context.Canceled):
 			case err != nil:
-				a.setAuth(AuthPhone, func(s *AuthState) { s.Error = "Вход по QR-коду не удался: " + err.Error() })
+				a.setAuth(AuthPhone, func(s *AuthState) { s.Error = tr("Вход по QR-коду не удался: ") + err.Error() })
 			default:
 				a.authorized()
 			}
@@ -819,7 +820,7 @@ func (a *App) resendCode() {
 			a.code.Set("") // прежний ввод относится к старому коду
 			if err != nil {
 				a.setAuth(AuthCode, func(s *AuthState) {
-					s.Error = "Не удалось прислать код ещё раз: " + err.Error()
+					s.Error = tr("Не удалось прислать код ещё раз: ") + err.Error()
 				})
 				return
 			}
@@ -830,7 +831,7 @@ func (a *App) resendCode() {
 
 func (a *App) enterPassword() {
 	if a.password.Peek() == "" {
-		a.setAuth(AuthPassword, func(s *AuthState) { s.Error = "Введите облачный пароль" })
+		a.setAuth(AuthPassword, func(s *AuthState) { s.Error = tr("Введите облачный пароль") })
 		return
 	}
 	a.setAuth(AuthPassword, func(s *AuthState) { s.Busy = true })
@@ -883,7 +884,7 @@ func (a *App) saveAPI() {
 	hash := strings.TrimSpace(a.apiHash.Peek())
 	if err != nil || id <= 0 || hash == "" {
 		a.setAuth(AuthDemo, func(s *AuthState) {
-			s.Error = "api_id — число, api_hash — строка. Оба значения — на my.telegram.org"
+			s.Error = tr("api_id — число, api_hash — строка. Оба значения — на my.telegram.org")
 		})
 		return
 	}
@@ -903,7 +904,7 @@ func (a *App) resetAPI() {
 // openKeyPage открывает страницу, где Telegram выдаёт ключи приложения.
 func (a *App) openKeyPage() {
 	if err := a.app.OpenURL("https://my.telegram.org/apps"); err != nil {
-		a.showToast("Не удалось открыть браузер: " + err.Error())
+		a.showToast(tr("Не удалось открыть браузер: ") + err.Error())
 	}
 }
 
@@ -1044,12 +1045,12 @@ func (a *App) addSourceByName() {
 		src, err := a.gateway().Resolve(context.Background(), username)
 		a.post(func() {
 			if err != nil {
-				a.showToast("Не удалось найти @" + strings.TrimPrefix(username, "@") + ": " + err.Error())
+				a.showToast(tr("Не удалось найти @") + strings.TrimPrefix(username, "@") + ": " + err.Error())
 				return
 			}
 			a.addSource(src)
 			a.sourceQuery.Set("")
-			a.showToast("Канал «" + src.Title + "» добавлен в поиск")
+			a.showToast(tr("Канал «") + src.Title + tr("» добавлен в поиск"))
 		})
 	}()
 }
@@ -1063,7 +1064,7 @@ func (a *App) pickSources() {
 		a.post(func() {
 			if err != nil {
 				a.closeDialog()
-				a.showToast("Не удалось получить диалоги: " + err.Error())
+				a.showToast(tr("Не удалось получить диалоги: ") + err.Error())
 				return
 			}
 			a.sources = sources
@@ -1227,8 +1228,8 @@ func (a *App) clearCache() {
 		keep = a.cache.Path(*s.Track) // играющий файл не трогаем
 	}
 	if err := a.cache.Clear(keep); err != nil {
-		a.showToast("Не удалось очистить кэш: " + err.Error())
+		a.showToast(tr("Не удалось очистить кэш: ") + err.Error())
 	} else {
-		a.showToast("Кэш очищен")
+		a.showToast(tr("Кэш очищен"))
 	}
 }

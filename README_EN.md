@@ -35,6 +35,7 @@ your account over MTProto.
 - **Playback queue** — what's playing and what's next: hearts and one-click track switching.
 - **Playlists and favorites** — your own lists, shuffle and repeat.
 - **Light and dark themes** — with a custom accent color.
+- **Two languages** — Russian and English interface: switched in settings, follows the system by default.
 - **Desktop integration** — media keys and a media widget with cover art (MPRIS), a launcher with an icon.
 - **Demo mode** — without Telegram API keys: fictional tracks and synthesized audio, just to look around.
 

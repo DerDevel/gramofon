@@ -107,11 +107,11 @@ func (a *App) header(t Theme) ui.View {
 	return ui.HeaderBar(ui.HBox(
 		ui.Image(a.logo).ContentSize(34, 34),
 		ui.Label(brand.AppName).Style(stBrand),
-		ui.HBox(tab(TabHome, "Главная"), tab(TabSearch, "Поиск"), tab(TabLibrary, "Медиатека")).
+		ui.HBox(tab(TabHome, tr("Главная")), tab(TabSearch, tr("Поиск")), tab(TabLibrary, tr("Медиатека"))).
 			Spacing(4).MainAlign(layout.MainCenter).CrossAlign(layout.CrossCenter).Style(stTabs).Paddings(in(4)),
 		ui.HBox().MainWeight(1),
-		a.iconButton(themeIcon, iconSize, 40, stIconAccent, "Тема: системная → светлая → тёмная", a.cycleTheme),
-		a.iconButton(a.icons.settings, iconSize, 40, stIconAccent, "Настройки", func() { a.openTab(TabSettings) }),
+		a.iconButton(themeIcon, iconSize, 40, stIconAccent, tr("Тема: системная → светлая → тёмная"), a.cycleTheme),
+		a.iconButton(a.icons.settings, iconSize, 40, stIconAccent, tr("Настройки"), func() { a.openTab(TabSettings) }),
 	).Spacing(16).CrossAlign(layout.CrossCenter).Paddings(geometry.Insets{Left: 16, Right: 16, Top: 8, Bottom: 8})).
 		Style(stHeader).Padding(0)
 }
@@ -156,20 +156,20 @@ func (a *App) rail(t Theme) ui.View {
 			Spacing(8).CrossAlign(layout.CrossCenter).Paddings(geometry.Insets{Left: 12, Top: 16, Bottom: 4})
 	}
 	rows := []ui.View{
-		padded(ui.Label("ПОДБОРКИ").Style(stRailLabel), geometry.Insets{Left: 12, Bottom: 6}),
-		item(a.icons.heart, "Любимое", on(Page{Kind: PageLiked}), func() { a.openPage(Page{Kind: PageLiked}) }),
-		item(a.icons.clock, "Недавние", on(Page{Kind: PageRecent}), func() { a.openPage(Page{Kind: PageRecent}) }),
-		heading("ПЛЕЙЛИСТЫ", "Новый плейлист", a.promptPlaylist),
+		padded(ui.Label(tr("ПОДБОРКИ")).Style(stRailLabel), geometry.Insets{Left: 12, Bottom: 6}),
+		item(a.icons.heart, tr("Любимое"), on(Page{Kind: PageLiked}), func() { a.openPage(Page{Kind: PageLiked}) }),
+		item(a.icons.clock, tr("Недавние"), on(Page{Kind: PageRecent}), func() { a.openPage(Page{Kind: PageRecent}) }),
+		heading(tr("ПЛЕЙЛИСТЫ"), tr("Новый плейлист"), a.promptPlaylist),
 	}
 	playlists := a.libData.Get().Playlists
 	if len(playlists) == 0 {
-		rows = append(rows, padded(ui.Label("Пока нет плейлистов").Style(stSmall), geometry.Insets{Left: 12}))
+		rows = append(rows, padded(ui.Label(tr("Пока нет плейлистов")).Style(stSmall), geometry.Insets{Left: 12}))
 	}
 	for _, p := range playlists {
 		rows = append(rows, item(a.icons.note, p.Name, on(Page{Kind: PagePlaylist, ID: p.ID}),
 			func() { a.openPage(Page{Kind: PagePlaylist, ID: p.ID}) }))
 	}
-	rows = append(rows, heading("КАНАЛЫ", "Добавить канал", a.pickSources))
+	rows = append(rows, heading(tr("КАНАЛЫ"), tr("Добавить канал"), a.pickSources))
 	for _, s := range a.libData.Get().Sources {
 		pg := Page{Kind: PageSource, Source: s}
 		rows = append(rows, item(a.icons.at, s.Title, on(pg), func() { a.openPage(pg) }))
@@ -194,14 +194,14 @@ func (a *App) accountItem() ui.View {
 		// подпись не помещалась и срезалась краем. Контекст — колонка
 		// «Граммофона», поэтому достаточно короткого «Войти».
 		return centered(plainButton().Content(ui.HBox(
-			ui.Icon(a.icons.user).Size(iconSize).Style(stPillIcon), ui.Label("Войти").Style(stChipOnText)).
+			ui.Icon(a.icons.user).Size(iconSize).Style(stPillIcon), ui.Label(tr("Войти")).Style(stChipOnText)).
 			Spacing(10).CrossAlign(layout.CrossCenter)).
 			Style(stButton).Paddings(geometry.Insets{Left: 16, Right: 16, Top: 8, Bottom: 8}).
 			OnClick(func() { a.openTab(TabLogin) }))
 	}
 	name := auth.Name
 	if name == "" {
-		name = "Аккаунт Telegram"
+		name = tr("Аккаунт Telegram")
 	}
 	return rowButton().Content(ui.HBox(a.avatarPicture(34), railLabel(name, stRailText)).
 		Spacing(12).CrossAlign(layout.CrossCenter)).Style(stRailItem).
@@ -232,14 +232,14 @@ func (a *App) accountRow() ui.View {
 	a.avatarRev.Get()
 	name := a.auth.Peek().Name
 	if name == "" {
-		name = "Аккаунт Telegram"
+		name = tr("Аккаунт Telegram")
 	}
 	return ui.HBox(
 		a.avatarPicture(56),
 		ui.VBox(ui.Label(name).Style(stBodyBold),
-			ui.Label("Сессия хранится только на этом компьютере").Style(stSmall).WrapMode(gui.WrapWordChar)).
+			ui.Label(tr("Сессия хранится только на этом компьютере")).Style(stSmall).WrapMode(gui.WrapWordChar)).
 			Spacing(2).MainWeight(1),
-		button("Выйти", false, a.logout),
+		button(tr("Выйти"), false, a.logout),
 	).Spacing(16).CrossAlign(layout.CrossCenter)
 }
 
@@ -250,7 +250,7 @@ func (a *App) playerBar(t Theme) ui.View {
 	track := s.Track
 	enabled := track != nil
 
-	var left ui.View = ui.HBox(ui.Icon(a.icons.note).Size(iconSize).Style(stIcon), ui.Label("Ничего не играет").Style(stMuted)).
+	var left ui.View = ui.HBox(ui.Icon(a.icons.note).Size(iconSize).Style(stIcon), ui.Label(tr("Ничего не играет")).Style(stMuted)).
 		Spacing(12).CrossAlign(layout.CrossCenter).MinWidth(300).MaxWidth(300)
 	a.libData.Get() // сердце текущего трека зависит от «Любимого»
 	if track != nil {
@@ -267,28 +267,28 @@ func (a *App) playerBar(t Theme) ui.View {
 			ui.VBox(ui.Label(fitText(track.DisplayTitle(), trackText, 14, 1)).Style(stBodyBold).Tooltip(track.DisplayTitle()),
 				ui.Label(fitText(track.DisplayArtist(), trackText, 13, 1)).Style(stSmall).Tooltip(track.DisplayArtist())).
 				Spacing(2).MainWeight(1),
-			a.iconButton(heart, iconSize, 36, heartStyle, "В избранное", func() { a.lib.ToggleLike(*track) }),
+			a.iconButton(heart, iconSize, 36, heartStyle, tr("В избранное"), func() { a.lib.ToggleLike(*track) }),
 		).Spacing(12).CrossAlign(layout.CrossCenter).MinWidth(300).MaxWidth(300)
 	}
 
-	playIcon, playLabel := a.icons.play, "Играть"
+	playIcon, playLabel := a.icons.play, tr("Играть")
 	if s.State == player.Playing {
-		playIcon, playLabel = a.icons.pause, "Пауза"
+		playIcon, playLabel = a.icons.pause, tr("Пауза")
 	}
 	// Пустой плеер — не мёртвый: «Играть» запускает недавние треки (или
 	// «Любимое»), как в настоящих плеерах. Соседние кнопки требуют трек.
 	start := func() { a.player.Toggle() }
 	startEnabled := enabled
 	if track == nil && (len(a.lib.Recent()) > 0 || len(a.lib.Liked()) > 0) {
-		playLabel = "Играть недавнее"
+		playLabel = tr("Играть недавнее")
 		start = func() { a.playRecentFallback() }
 		startEnabled = true
 	}
 	controls := ui.HBox(
-		a.iconButton(a.icons.previous, iconSize, 44, stIcon, "Предыдущий трек", a.player.Prev).Enabled(enabled),
+		a.iconButton(a.icons.previous, iconSize, 44, stIcon, tr("Предыдущий трек"), a.player.Prev).Enabled(enabled),
 		plainButton().Content(ui.Icon(playIcon).Size(iconSize).Style(stPillIcon)).Style(stPlay).Tooltip(playLabel).Padding(0).
 			MinSize(50, 50).MaxSize(50, 50).OnClick(start).Enabled(startEnabled),
-		a.iconButton(a.icons.next, iconSize, 44, stIcon, "Следующий трек", a.player.Next).Enabled(enabled),
+		a.iconButton(a.icons.next, iconSize, 44, stIcon, tr("Следующий трек"), a.player.Next).Enabled(enabled),
 	).Spacing(24).MainAlign(layout.MainCenter).CrossAlign(layout.CrossCenter)
 
 	// Пока трек грузится, полоса показывает прогресс загрузки и не реагирует.
@@ -323,9 +323,9 @@ func (a *App) playerBar(t Theme) ui.View {
 		shuffleInk = stIconAccent
 	}
 	right := ui.HBox(
-		a.iconButton(a.icons.queue, iconSize, 40, stIcon, "Очередь воспроизведения", a.openQueue),
-		a.iconButton(a.icons.shuffle, iconSize, 40, shuffleInk, "Перемешать", func() { a.setShuffle(!s.Shuffle) }),
-		a.iconButton(repeatIcon, iconSize, 40, repeatInk, "Повтор", a.cycleRepeat),
+		a.iconButton(a.icons.queue, iconSize, 40, stIcon, tr("Очередь воспроизведения"), a.openQueue),
+		a.iconButton(a.icons.shuffle, iconSize, 40, shuffleInk, tr("Перемешать"), func() { a.setShuffle(!s.Shuffle) }),
+		a.iconButton(repeatIcon, iconSize, 40, repeatInk, tr("Повтор"), a.cycleRepeat),
 		ui.Icon(a.icons.volume).Size(iconSize).Style(stIcon),
 		a.slider(func() float64 { return s.Volume }, a.setVolume, t, nil).MinWidth(110).MaxWidth(110).MinHeight(22),
 	).Spacing(8).CrossAlign(layout.CrossCenter)
@@ -446,30 +446,30 @@ func (a *App) dialogContent(d dialog) []ui.View {
 	}
 	switch d.Kind {
 	case "menu":
-		tr := *d.Track
-		likeLabel, likeIcon, likeHint := "В избранное", a.icons.heart, "Добавится в раздел «Любимое»"
-		if a.lib.IsLiked(tr.ID) {
-			likeLabel, likeIcon, likeHint = "Убрать из любимого", a.icons.heartFilled, "Пропадёт из раздела «Любимое»"
+		track := *d.Track
+		likeLabel, likeIcon, likeHint := tr("В избранное"), a.icons.heart, tr("Добавится в раздел «Любимое»")
+		if a.lib.IsLiked(track.ID) {
+			likeLabel, likeIcon, likeHint = tr("Убрать из любимого"), a.icons.heartFilled, tr("Пропадёт из раздела «Любимое»")
 		}
-		one := []domain.Track{tr}
+		one := []domain.Track{track}
 		// У каждой строки есть пояснение: строки получаются одной высоты, и
 		// «Играть», «Играть дальше» и «В конец очереди» различаются с первого взгляда.
 		return []ui.View{
 			ui.VBox(
-				ui.Label(fitText(tr.DisplayTitle(), dialogText, 14, 2)).Style(stBodyBold).WrapMode(gui.WrapWordChar),
-				ui.Label(fitText(tr.DisplayArtist(), dialogText, 13, 1)).Style(stSmall),
+				ui.Label(fitText(track.DisplayTitle(), dialogText, 14, 2)).Style(stBodyBold).WrapMode(gui.WrapWordChar),
+				ui.Label(fitText(track.DisplayArtist(), dialogText, 13, 1)).Style(stSmall),
 			).Spacing(2).Paddings(geometry.Insets{Left: 12, Right: 12, Top: 8, Bottom: 8}),
-			action(a.icons.play, "Играть", "С этого трека и до конца списка", func() { a.closeDialog(); a.playAll(one, 0) }),
-			action(a.icons.playNext, "Играть дальше", "Сразу после текущего трека", func() { a.closeDialog(); a.player.PlayNext(one) }),
-			action(a.icons.note, "В конец очереди", "После всех треков в очереди", func() { a.closeDialog(); a.player.AddToQueue(one) }),
-			action(likeIcon, likeLabel, likeHint, func() { a.closeDialog(); a.lib.ToggleLike(tr) }),
-			action(a.icons.playlistAdd, "В плейлист…", "В один из ваших списков", func() { a.showDialog(dialog{Kind: "playlists", Track: d.Track}) }),
+			action(a.icons.play, tr("Играть"), tr("С этого трека и до конца списка"), func() { a.closeDialog(); a.playAll(one, 0) }),
+			action(a.icons.playNext, tr("Играть дальше"), tr("Сразу после текущего трека"), func() { a.closeDialog(); a.player.PlayNext(one) }),
+			action(a.icons.note, tr("В конец очереди"), tr("После всех треков в очереди"), func() { a.closeDialog(); a.player.AddToQueue(one) }),
+			action(likeIcon, likeLabel, likeHint, func() { a.closeDialog(); a.lib.ToggleLike(track) }),
+			action(a.icons.playlistAdd, tr("В плейлист…"), tr("В один из ваших списков"), func() { a.showDialog(dialog{Kind: "playlists", Track: d.Track}) }),
 		}
 	case "queue":
 		a.queueRev.Get() // окно строк расширяется прокруткой
 		a.libData.Get()  // сердечки строк следуют за «Любимым»
 		if len(a.queueTracks) == 0 {
-			return []ui.View{heading("Очередь пуста")}
+			return []ui.View{heading(tr("Очередь пуста"))}
 		}
 		list := []ui.View{}
 		for i := a.queueFrom; i < min(a.queueTo, len(a.queueTracks)); i++ {
@@ -485,8 +485,8 @@ func (a *App) dialogContent(d dialog) []ui.View {
 			}
 			tail = append(tail,
 				ui.Label(formatDuration(t.Duration)).Style(stCaption).MinWidth(42),
-				a.iconButton(heart, iconSize, 36, heartStyle, "В избранное", func() { a.lib.ToggleLike(t) }),
-				a.iconButton(a.icons.more, iconSize, 36, stIcon, "Ещё", func() { a.openTrackMenu(t) }),
+				a.iconButton(heart, iconSize, 36, heartStyle, tr("В избранное"), func() { a.lib.ToggleLike(t) }),
+				a.iconButton(a.icons.more, iconSize, 36, stIcon, tr("Ещё"), func() { a.openTrackMenu(t) }),
 			)
 			list = append(list, wui.ListRow(fitText(t.DisplayTitle(), dialogTextQueue, 16, 1)).
 				Subtitle(t.DisplayArtist()).
@@ -499,13 +499,13 @@ func (a *App) dialogContent(d dialog) []ui.View {
 		// Лента с пределом высоты: сама панель не должна вырастать выше окна.
 		// Идентификатор нужен наблюдателю краёв (watchQueue).
 		rows := []ui.View{
-			heading(fmt.Sprintf("Очередь воспроизведения · %d", len(a.queueTracks))),
+			heading(fmt.Sprintf(tr("Очередь воспроизведения · %d"), len(a.queueTracks))),
 			ui.ScrollView(ui.VBox(list...).Spacing(2).CrossAlign(layout.CrossStretch)).ID(queueScrollID).
 				Direction(ui.ScrollVertical).MaxHeight(430).
 				VScrollBarOptions(ui.ScrollBarOptions{Thickness: 8, ThumbThickness: 4}),
 		}
 		if a.queueFrom > 0 || a.queueTo < len(a.queueTracks) {
-			rows = append(rows, padded(ui.Label(fmt.Sprintf("Строки %d–%d из %d — при прокрутке подгрузятся соседние",
+			rows = append(rows, padded(ui.Label(fmt.Sprintf(tr("Строки %d–%d из %d — при прокрутке подгрузятся соседние"),
 				a.queueFrom+1, a.queueTo, len(a.queueTracks))).Style(stSmall),
 				geometry.Insets{Left: 12, Top: 2, Bottom: 4}))
 		}
@@ -513,35 +513,35 @@ func (a *App) dialogContent(d dialog) []ui.View {
 	case "playlists":
 		one := []domain.Track{*d.Track}
 		rows := []ui.View{
-			heading("Добавить в плейлист"),
-			action(a.icons.heart, "Любимое", "", func() { a.closeDialog(); a.lib.AddToPlaylist(domain.LikedID, one) }),
+			heading(tr("Добавить в плейлист")),
+			action(a.icons.heart, tr("Любимое"), "", func() { a.closeDialog(); a.lib.AddToPlaylist(domain.LikedID, one) }),
 		}
 		for _, p := range a.libData.Get().Playlists {
 			rows = append(rows, action(a.icons.note, p.Name, "", func() { a.closeDialog(); a.lib.AddToPlaylist(p.ID, one) }))
 		}
-		return append(rows, action(a.icons.plus, "Новый плейлист…", "", a.promptPlaylist))
+		return append(rows, action(a.icons.plus, tr("Новый плейлист…"), "", a.promptPlaylist))
 	case "new-playlist":
 		create := func() { a.createPlaylist(); a.closeDialog() }
 		return []ui.View{
-			heading("Новый плейлист"),
-			inputField(a.icons.note, "Название", &a.newList, func(string) { create() }),
+			heading(tr("Новый плейлист")),
+			inputField(a.icons.note, tr("Название"), &a.newList, func(string) { create() }),
 			// Растяжка слева прижимает кнопку вправо, к краю поля: в столбце с
 			// растяжкой одиночная кнопка заняла бы всю ширину.
-			ui.HBox(ui.HBox().MainWeight(1), button("Создать", true, create)),
+			ui.HBox(ui.HBox().MainWeight(1), button(tr("Создать"), true, create)),
 		}
 	case "sources":
 		rows := []ui.View{
-			heading("Добавить каналы"),
-			padded(ui.Label("Музыка канала попадает в поиск и на главную.").Style(stSmall).
+			heading(tr("Добавить каналы")),
+			padded(ui.Label(tr("Музыка канала попадает в поиск и на главную.")).Style(stSmall).
 				WrapMode(gui.WrapWordChar).MainWeight(1), geometry.Insets{Left: 12, Right: 12, Bottom: 10}),
 			ui.HBox(
-				inputField(a.icons.at, "@username канала", &a.sourceQuery, dropArg(a.addSourceByName)).MainWeight(1),
-				button("Добавить", false, a.addSourceByName),
+				inputField(a.icons.at, tr("@username канала"), &a.sourceQuery, dropArg(a.addSourceByName)).MainWeight(1),
+				button(tr("Добавить"), false, a.addSourceByName),
 			).Spacing(8).CrossAlign(layout.CrossStretch),
 		}
 		a.sourcesRev.Get()
 		if len(a.sources) == 0 {
-			rows = append(rows, padded(ui.Label("Загружаем диалоги…").Style(stMuted), geometry.Insets{Left: 12}))
+			rows = append(rows, padded(ui.Label(tr("Загружаем диалоги…")).Style(stMuted), geometry.Insets{Left: 12}))
 		}
 		added := map[string]bool{}
 		for _, s := range a.libData.Get().Sources {
@@ -550,13 +550,13 @@ func (a *App) dialogContent(d dialog) []ui.View {
 		for _, s := range a.sources {
 			icon, hint := a.icons.plus, ""
 			if added[s.Key()] {
-				icon, hint = a.icons.check, "уже добавлен"
+				icon, hint = a.icons.check, tr("уже добавлен")
 			}
 			rows = append(rows, action(icon, s.Title, hint, func() { a.addSource(s) }))
 		}
 		return rows
 	}
-	return []ui.View{action(a.icons.close, "Закрыть", "", a.closeDialog)}
+	return []ui.View{action(a.icons.close, tr("Закрыть"), "", a.closeDialog)}
 }
 
 func (a *App) promptPlaylist() { a.showDialog(dialog{Kind: "new-playlist"}) }

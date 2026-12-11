@@ -45,16 +45,16 @@ func (a *App) homeView() ui.View {
 	auth := a.auth.Get()
 	data := a.homeData.Get()
 
-	greeting := "Привет!"
+	greeting := tr("Привет!")
 	if name := strings.Fields(auth.Name); auth.Step == AuthDone && len(name) > 0 && !strings.HasPrefix(name[0], "@") {
-		greeting = "Привет, " + name[0] + "!" // у аккаунта без имени — только @имя, к нему не обращаются
+		greeting = tr("Привет, ") + name[0] + "!" // у аккаунта без имени — только @имя, к нему не обращаются
 	}
 	rows := []ui.View{ui.Label(greeting).Style(stGreeting)}
 	if auth.Step != AuthDone {
 		rows = append(rows, ui.HBox(
 			// MainWeight отдаёт надписи оставшуюся ширину — иначе она не переносится.
-			ui.Label("Без входа в Telegram доступна только демо-музыка").Style(stMuted).WrapMode(gui.WrapWordChar).MainWeight(1),
-			button("Войти", true, func() { a.openTab(TabLogin) }),
+			ui.Label(tr("Без входа в Telegram доступна только демо-музыка")).Style(stMuted).WrapMode(gui.WrapWordChar).MainWeight(1),
+			button(tr("Войти"), true, func() { a.openTab(TabLogin) }),
 		).Spacing(16).CrossAlign(layout.CrossCenter).Style(stCard).Paddings(in(20)))
 	}
 
@@ -62,56 +62,56 @@ func (a *App) homeView() ui.View {
 	a.libData.Get() // «Слушали недавно» и «Любимое» — из медиатеки
 	recent, liked, saved := a.lib.Recent(), a.lib.Liked(), x.Shelf(savedSource)
 	if len(recent)+len(liked)+len(saved)+data.Count == 0 {
-		rows = append(rows, a.emptyState(a.icons.note, "Собираем музыку",
-			"Граммофон приносит музыку из «Избранного» и публичных каналов — обычно это занимает около минуты. Подборки появятся сами."))
+		rows = append(rows, a.emptyState(a.icons.note, tr("Собираем музыку"),
+			tr("Граммофон приносит музыку из «Избранного» и публичных каналов — обычно это занимает около минуты. Подборки появятся сами.")))
 		return page(rows...)
 	}
 	if len(recent) > 0 {
-		rows = append(rows, a.shelf("Слушали недавно", a.trackCards(recent, 20), shelfRows,
-			smallButton("Открыть", func() { a.openPage(Page{Kind: PageRecent}) })))
+		rows = append(rows, a.shelf(tr("Слушали недавно"), a.trackCards(recent, 20), shelfRows,
+			smallButton(tr("Открыть"), func() { a.openPage(Page{Kind: PageRecent}) })))
 	}
 	if len(liked) > 0 {
-		rows = append(rows, a.shelf("Любимое", a.trackCards(liked, 20), shelfRows,
-			smallButton("Открыть", func() { a.openPage(Page{Kind: PageLiked}) })))
+		rows = append(rows, a.shelf(tr("Любимое"), a.trackCards(liked, 20), shelfRows,
+			smallButton(tr("Открыть"), func() { a.openPage(Page{Kind: PageLiked}) })))
 	}
 	if len(saved) > 0 {
-		rows = append(rows, a.shelf("Из избранного в Telegram", a.trackCards(saved, 20), shelfRows,
-			smallButton("Открыть", func() { a.openPage(Page{Kind: PageSource, Source: savedSource}) })))
+		rows = append(rows, a.shelf(tr("Из избранного в Telegram"), a.trackCards(saved, 20), shelfRows,
+			smallButton(tr("Открыть"), func() { a.openPage(Page{Kind: PageSource, Source: savedSource}) })))
 	}
 	if latest := x.Latest(20); len(latest) > 0 {
-		rows = append(rows, a.shelf("Новинки", a.trackCards(latest, 20), shelfRows,
-			ui.Label(count(data.Count, "трек", "трека", "треков")+" в коллекции").Style(stSmall),
-			smallButton("Играть всё", func() { a.playAll(latest, 0) })))
+		rows = append(rows, a.shelf(tr("Новинки"), a.trackCards(latest, 20), shelfRows,
+			ui.Label(count(data.Count, tr("трек"), tr("трека"), tr("треков"))+tr(" в коллекции")).Style(stSmall),
+			smallButton(tr("Играть всё"), func() { a.playAll(latest, 0) })))
 	}
 	if len(data.Artists) > 0 {
 		cards := make([]ui.View, len(data.Artists))
 		for i, art := range data.Artists {
 			name := art.Name
-			cards[i] = a.coverCard(art.Track, name, count(art.Count, "трек", "трека", "треков"), func() {
+			cards[i] = a.coverCard(art.Track, name, count(art.Count, tr("трек"), tr("трека"), tr("треков")), func() {
 				a.openPage(Page{Kind: PageArtist, ID: name})
 			})
 		}
-		rows = append(rows, a.shelf("Исполнители", cards, shelfRows))
+		rows = append(rows, a.shelf(tr("Исполнители"), cards, shelfRows))
 	}
 	if len(data.Moods) > 0 {
 		cards := make([]ui.View, len(data.Moods))
 		for i, m := range data.Moods {
 			mood := moods[m.Index]
-			cards[i] = selectCard(iconByName(mood.Icon), mood.Name, count(m.Count, "трек", "трека", "треков"), func() {
+			cards[i] = selectCard(iconByName(mood.Icon), tr(mood.Name), count(m.Count, tr("трек"), tr("трека"), tr("треков")), func() {
 				a.openPage(Page{Kind: PageMood, ID: mood.Name})
 			})
 		}
-		rows = append(rows, a.shelf("Настроение", cards, cardHeight))
+		rows = append(rows, a.shelf(tr("Настроение"), cards, cardHeight))
 	}
 	if len(data.Channels) > 0 {
 		cards := make([]ui.View, len(data.Channels))
 		for i, ch := range data.Channels {
 			src := ch.Source
-			cards[i] = selectCard(a.icons.at, src.Title, count(ch.Count, "трек", "трека", "треков"), func() {
+			cards[i] = selectCard(a.icons.at, src.Title, count(ch.Count, tr("трек"), tr("трека"), tr("треков")), func() {
 				a.openPage(Page{Kind: PageSource, Source: src})
 			})
 		}
-		rows = append(rows, a.shelf("Каналы", cards, cardHeight))
+		rows = append(rows, a.shelf(tr("Каналы"), cards, cardHeight))
 	}
 	return page(rows...)
 }
@@ -122,35 +122,35 @@ func (a *App) searchView() ui.View {
 	st := a.results.Get()
 	rows := []ui.View{
 		ui.HBox(
-			liveField(a.icons.search, "Песня или исполнитель", &a.query, a.runSearch, a.searchTyped).MainWeight(1),
-			button("Найти", true, func() { a.runSearch(a.query.Peek()) }),
+			liveField(a.icons.search, tr("Песня или исполнитель"), &a.query, a.runSearch, a.searchTyped).MainWeight(1),
+			button(tr("Найти"), true, func() { a.runSearch(a.query.Peek()) }),
 		).Spacing(12).CrossAlign(layout.CrossStretch),
 	}
 	switch {
 	case st.Query == "":
-		rows = append(rows, a.emptyState(a.icons.search, "Что ищем?",
-			"Начните набирать название или исполнителя — результаты появляются уже во время набора, по всей музыке, которую Граммофон нашёл в «Избранном» и каналах. Ничего добавлять не нужно."))
+		rows = append(rows, a.emptyState(a.icons.search, tr("Что ищем?"),
+			tr("Начните набирать название или исполнителя — результаты появляются уже во время набора, по всей музыке, которую Граммофон нашёл в «Избранном» и каналах. Ничего добавлять не нужно.")))
 	case st.Searching && len(st.Results) == 0:
-		rows = append(rows, ui.Label("Ищем «"+st.Query+"»…").Style(stMuted).WrapMode(gui.WrapWordChar))
+		rows = append(rows, ui.Label(tr("Ищем «")+st.Query+tr("»…")).Style(stMuted).WrapMode(gui.WrapWordChar))
 	case len(st.Results) == 0:
-		text := "По запросу «" + st.Query + "» ничего не нашлось"
+		text := tr("По запросу «") + st.Query + tr("» ничего не нашлось")
 		if st.Failed != "" {
 			text = st.Failed
 		}
 		if a.homeData.Get().Count == 0 {
-			text += ". Музыка ещё собирается — попробуйте через минуту"
+			text += tr(". Музыка ещё собирается — попробуйте через минуту")
 		}
-		rows = append(rows, a.emptyState(a.icons.search, "Ничего не нашли", text))
+		rows = append(rows, a.emptyState(a.icons.search, tr("Ничего не нашли"), text))
 	default:
-		note := ui.Label(count(len(st.Results), "трек", "трека", "треков")).Style(stSmall)
+		note := ui.Label(count(len(st.Results), tr("трек"), tr("трека"), tr("треков"))).Style(stSmall)
 		if st.Searching {
-			note = ui.Label("Показаны первые результаты — ищем дальше…").Style(stSmall)
+			note = ui.Label(tr("Показаны первые результаты — ищем дальше…")).Style(stSmall)
 		} else if st.Local {
-			note = ui.Label(count(len(st.Results), "трек", "трека", "треков") + " в индексе · Enter — ещё и по всему Telegram").
-				Style(stSmall).Tooltip("Enter или «Найти» добавят глобальный поиск Telegram и поиск по тексту постов ваших каналов")
+			note = ui.Label(count(len(st.Results), tr("трек"), tr("трека"), tr("треков")) + tr(" в индексе · Enter — ещё и по всему Telegram")).
+				Style(stSmall).Tooltip(tr("Enter или «Найти» добавят глобальный поиск Telegram и поиск по тексту постов ваших каналов"))
 		}
 		rows = append(rows,
-			ui.HBox(note, ui.HBox().MainWeight(1), button("Играть всё", false, func() { a.playAll(st.Results, 0) })).
+			ui.HBox(note, ui.HBox().MainWeight(1), button(tr("Играть всё"), false, func() { a.playAll(st.Results, 0) })).
 				Spacing(12).CrossAlign(layout.CrossCenter),
 			a.trackList(st.Results),
 		)
@@ -163,29 +163,29 @@ func (a *App) searchView() ui.View {
 func (a *App) libraryView() ui.View {
 	pg := a.screen.Get().Page
 	a.homeData.Get() // страницы каналов и подборок следуют за индексом
-	title, hint, tracks, more := "Любимое", "", a.lib.Liked(), false
+	title, hint, tracks, more := tr("Любимое"), "", a.lib.Liked(), false
 	switch pg.Kind {
 	case PageRecent:
-		title, tracks = "Недавние", a.lib.Recent()
+		title, tracks = tr("Недавние"), a.lib.Recent()
 	case PagePlaylist:
-		title = "Плейлист"
+		title = tr("Плейлист")
 		if p, ok := a.lib.Playlist(pg.ID); ok {
 			title, tracks = p.Name, a.lib.Tracks(p.TrackIDs)
 		} else {
-			hint = "Плейлист удалён"
+			hint = tr("Плейлист удалён")
 		}
 	case PageSource, PageArtist, PageMood:
 		tracks, more = a.indexTracks(pg)
-		title = pg.ID
+		title = tr(pg.ID) // у настроений идентификатор — русское название, его и переводим
 		if pg.Kind == PageSource {
 			title = pg.Source.Title
 		}
 	}
 	if more {
-		hint = " · собираем дальше"
+		hint = tr(" · собираем дальше")
 	}
 	if hint == "" || len(tracks) > 0 {
-		hint = count(len(tracks), "трек", "трека", "треков") + hint
+		hint = count(len(tracks), tr("трек"), tr("трека"), tr("треков")) + hint
 	}
 	// Действия стоят под названием, а не у правого края экрана: так кнопки
 	// связаны с заголовком, к которому относятся.
@@ -195,8 +195,8 @@ func (a *App) libraryView() ui.View {
 			ui.Label(title).Style(stTitle).WrapMode(gui.WrapWordChar),
 			ui.Label(hint).Style(stMuted).WrapMode(gui.WrapWordChar),
 			ui.HBox(
-				button("Играть", true, func() { a.playAll(tracks, 0) }),
-				button("Перемешать", false, func() { a.shuffleAll(tracks) }),
+				button(tr("Играть"), true, func() { a.playAll(tracks, 0) }),
+				button(tr("Перемешать"), false, func() { a.shuffleAll(tracks) }),
 			).Spacing(12).Paddings(geometry.Insets{Top: 12}),
 		).Spacing(4).MainWeight(1),
 	).Spacing(24).CrossAlign(layout.CrossCenter)
@@ -206,14 +206,14 @@ func (a *App) libraryView() ui.View {
 	case len(tracks) > 0:
 		rows = append(rows, a.trackList(tracks))
 	case pg.Kind == PageSource:
-		rows = append(rows, a.emptyState(a.icons.at, "Музыка ещё собирается",
-			"Это занимает около минуты. Если канал закрытый, его музыка недоступна."))
+		rows = append(rows, a.emptyState(a.icons.at, tr("Музыка ещё собирается"),
+			tr("Это занимает около минуты. Если канал закрытый, его музыка недоступна.")))
 	case pg.Kind == PageArtist || pg.Kind == PageMood:
-		rows = append(rows, a.emptyState(a.pgIcon(pg), "Пока ничего не нашлось",
-			"Подборка собирается из музыки индекса и пополняется по мере выкачки."))
+		rows = append(rows, a.emptyState(a.pgIcon(pg), tr("Пока ничего не нашлось"),
+			tr("Подборка собирается из музыки индекса и пополняется по мере выкачки.")))
 	default:
-		rows = append(rows, a.emptyState(a.icons.note, "Здесь пока пусто",
-			"Нажмите «⋯» у трека и выберите «В плейлист» или «В избранное»."))
+		rows = append(rows, a.emptyState(a.icons.note, tr("Здесь пока пусто"),
+			tr("Нажмите «⋯» у трека и выберите «В плейлист» или «В избранное».")))
 	}
 	return page(rows...)
 }
@@ -282,9 +282,17 @@ func (a *App) settingsView() ui.View {
 	}
 
 	themeChips := ui.HBox(
-		a.chip("Системная", s.Theme == settings.ThemeSystem, func() { a.setTheme(settings.ThemeSystem) }),
-		a.chip("Светлая", s.Theme == settings.ThemeLight, func() { a.setTheme(settings.ThemeLight) }),
-		a.chip("Тёмная", s.Theme == settings.ThemeDark, func() { a.setTheme(settings.ThemeDark) }),
+		a.chip(tr("Системная"), s.Theme == settings.ThemeSystem, func() { a.setTheme(settings.ThemeSystem) }),
+		a.chip(tr("Светлая"), s.Theme == settings.ThemeLight, func() { a.setTheme(settings.ThemeLight) }),
+		a.chip(tr("Тёмная"), s.Theme == settings.ThemeDark, func() { a.setTheme(settings.ThemeDark) }),
+	).Spacing(8).CrossAlign(layout.CrossCenter)
+
+	// Названия языков — на самих языках: «Русский» и «English» читаются
+	// носителем в любом интерфейсе.
+	langChips := ui.HBox(
+		a.chip(tr("Системный"), s.Lang == "", func() { a.setLang("") }),
+		a.chip("Русский", s.Lang == "ru", func() { a.setLang("ru") }),
+		a.chip("English", s.Lang == "en", func() { a.setLang("en") }),
 	).Spacing(8).CrossAlign(layout.CrossCenter)
 
 	// Образцы акцента; выбранный обведён кольцом.
@@ -303,14 +311,14 @@ func (a *App) settingsView() ui.View {
 			Style(stSwatchRing).Paddings(in(3)))
 	}
 	swatches = append(swatches, ui.HBox().MainWeight(1),
-		inputField(a.icons.plus, "Свой #RRGGBB", &a.customHex, dropArg(a.applyCustomAccent)).MinWidth(200),
-		button("Применить", false, a.applyCustomAccent),
+		inputField(a.icons.plus, tr("Свой #RRGGBB"), &a.customHex, dropArg(a.applyCustomAccent)).MinWidth(200),
+		button(tr("Применить"), false, a.applyCustomAccent),
 	)
 	// Образцы выносятся на отдельную строку: рядом с пояснением они отнимали
 	// у него ширину, и пояснение сворачивалось в узкий столбик.
 	accent := ui.VBox(
-		ui.Label("Акцент").Style(stBodyBold),
-		ui.Label("Цвет плиток, прогресса и маркеров.").Style(stSmall).WrapMode(gui.WrapWordChar),
+		ui.Label(tr("Акцент")).Style(stBodyBold),
+		ui.Label(tr("Цвет плиток, прогресса и маркеров.")).Style(stSmall).WrapMode(gui.WrapWordChar),
 		ui.HBox(swatches...).Spacing(12).CrossAlign(layout.CrossCenter),
 	).Spacing(8).CrossAlign(layout.CrossStretch)
 
@@ -320,43 +328,44 @@ func (a *App) settingsView() ui.View {
 	).Spacing(12).CrossAlign(layout.CrossCenter)
 
 	repeatChips := ui.HBox(
-		a.chip("Выкл", s.Repeat == int(player.RepeatOff), func() { a.setRepeat(player.RepeatOff) }),
-		a.chip("Все", s.Repeat == int(player.RepeatAll), func() { a.setRepeat(player.RepeatAll) }),
-		a.chip("Один", s.Repeat == int(player.RepeatOne), func() { a.setRepeat(player.RepeatOne) }),
+		a.chip(tr("Выкл"), s.Repeat == int(player.RepeatOff), func() { a.setRepeat(player.RepeatOff) }),
+		a.chip(tr("Все"), s.Repeat == int(player.RepeatAll), func() { a.setRepeat(player.RepeatAll) }),
+		a.chip(tr("Один"), s.Repeat == int(player.RepeatOne), func() { a.setRepeat(player.RepeatOne) }),
 	).Spacing(8).CrossAlign(layout.CrossCenter)
 
 	var cacheChips []ui.View
 	for _, gb := range []int{1, 2, 5, 10} {
 		gb := gb
-		cacheChips = append(cacheChips, a.chip(fmt.Sprintf("%d ГБ", gb), s.CacheLimitMB == gb*1024,
+		cacheChips = append(cacheChips, a.chip(fmt.Sprintf(tr("%d ГБ"), gb), s.CacheLimitMB == gb*1024,
 			func() { a.settings.Update(func(x *settings.Settings) { x.CacheLimitMB = gb * 1024 }) }))
 	}
 
 	rows := []ui.View{
-		card("Внешний вид",
-			row("Тема", "«Системная» следует настройкам ОС.", themeChips),
+		card(tr("Внешний вид"),
+			row(tr("Тема"), tr("«Системная» следует настройкам ОС."), themeChips),
+			row(tr("Язык интерфейса"), "", langChips),
 			accent,
 		),
-		card("Звук",
-			row("Громкость", "", volume),
-			row("Повтор", "", repeatChips),
-			row("Перемешивание", "Следующий трек выбирается случайно.", a.chip("Включено", s.Shuffle, func() { a.setShuffle(!s.Shuffle) })),
+		card(tr("Звук"),
+			row(tr("Громкость"), "", volume),
+			row(tr("Повтор"), "", repeatChips),
+			row(tr("Перемешивание"), tr("Следующий трек выбирается случайно."), a.chip(tr("Включено"), s.Shuffle, func() { a.setShuffle(!s.Shuffle) })),
 		),
-		card("Кэш",
-			row("Скачанные треки", "Сейчас "+humanSize(a.cache.Size())+". Самые давно не звучавшие удаляются, когда место кончается.",
-				button("Очистить", false, a.clearCache)),
-			row("Лимит", "", ui.HBox(cacheChips...).Spacing(8)),
+		card(tr("Кэш"),
+			row(tr("Скачанные треки"), tr("Сейчас ")+humanSize(a.cache.Size())+tr(". Самые давно не звучавшие удаляются, когда место кончается."),
+				button(tr("Очистить"), false, a.clearCache)),
+			row(tr("Лимит"), "", ui.HBox(cacheChips...).Spacing(8)),
 		),
 	}
 	if auth.Step == AuthDone {
 		rows = append(rows, card("Telegram",
 			a.accountRow(),
-			row("Ключ приложения", "Сменить его можно на экране входа.", button("Сменить ключ", false, a.resetAPI)),
+			row(tr("Ключ приложения"), tr("Сменить его можно на экране входа."), button(tr("Сменить ключ"), false, a.resetAPI)),
 		))
 	} else {
 		rows = append(rows, card("Telegram",
-			row("Аккаунт", "Вход не выполнен: чтобы слушать свою музыку, войдите в Telegram.",
-				button("Войти", true, func() { a.openTab(TabLogin) })),
+			row(tr("Аккаунт"), tr("Вход не выполнен: чтобы слушать свою музыку, войдите в Telegram."),
+				button(tr("Войти"), true, func() { a.openTab(TabLogin) })),
 		))
 	}
 	rows = append(rows, ui.Label(brand.AppName+" "+a.opts.Version).Style(stSmall))
@@ -365,6 +374,11 @@ func (a *App) settingsView() ui.View {
 
 func (a *App) setTheme(theme settings.Theme) {
 	a.settings.Update(func(s *settings.Settings) { s.Theme = theme })
+}
+
+// setLang меняет язык интерфейса: пусто — как у системы.
+func (a *App) setLang(v string) {
+	a.settings.Update(func(s *settings.Settings) { s.Lang = v })
 }
 
 func (a *App) setAccent(hex string) {
@@ -378,7 +392,7 @@ func (a *App) setAccent(hex string) {
 func (a *App) applyCustomAccent() {
 	hex := strings.TrimSpace(a.customHex.Peek())
 	if _, ok := ParseAccent(hex); !ok {
-		a.showToast("Введите цвет в виде #RRGGBB, например #FF6B4A")
+		a.showToast(tr("Введите цвет в виде #RRGGBB, например #FF6B4A"))
 		return
 	}
 	a.setAccent(hex)
@@ -392,13 +406,13 @@ func (a *App) setRepeat(r player.Repeat) {
 func humanSize(n int64) string {
 	switch {
 	case n >= 1<<30:
-		return fmt.Sprintf("%.1f ГБ", float64(n)/(1<<30))
+		return fmt.Sprintf(tr("%.1f ГБ"), float64(n)/(1<<30))
 	case n >= 1<<20:
-		return fmt.Sprintf("%d МБ", n>>20)
+		return fmt.Sprintf(tr("%d МБ"), n>>20)
 	case n >= 1<<10:
-		return fmt.Sprintf("%d КБ", n>>10)
+		return fmt.Sprintf(tr("%d КБ"), n>>10)
 	}
-	return fmt.Sprintf("%d Б", n)
+	return fmt.Sprintf(tr("%d Б"), n)
 }
 
 // emptyState — значок в кружке, бровка-заголовок и пояснение.
@@ -424,24 +438,24 @@ func smallButton(label string, fn func()) ui.View {
 func codeHint(phone string, info tgapi.CodeInfo) string {
 	switch info.Via {
 	case tgapi.CodeApp:
-		return "Код отправлен сообщением от Telegram в вашем приложении — чат «Telegram» в списке чатов"
+		return tr("Код отправлен сообщением от Telegram в вашем приложении — чат «Telegram» в списке чатов")
 	case tgapi.CodeSMS:
-		return "Код отправлен по SMS на " + phone
+		return tr("Код отправлен по SMS на ") + phone
 	case tgapi.CodeCall:
-		return "Сейчас позвонят на " + phone + " и продиктуют код"
+		return tr("Сейчас позвонят на ") + phone + tr(" и продиктуют код")
 	case tgapi.CodeFlashCall:
-		return "На " + phone + " поступит звонок: примите его, код — последние цифры номера"
+		return tr("На ") + phone + tr(" поступит звонок: примите его, код — последние цифры номера")
 	case tgapi.CodeMissedCall:
-		return fmt.Sprintf("Вам позвонят с номера, начинающегося на %s, и сбросят. Код — %s этого номера",
-			info.Detail, count(info.Length, "последняя цифра", "последние цифры", "последних цифр"))
+		return fmt.Sprintf(tr("Вам позвонят с номера, начинающегося на %s, и сбросят. Код — %s этого номера"),
+			info.Detail, count(info.Length, tr("последняя цифра"), tr("последние цифры"), tr("последних цифр")))
 	case tgapi.CodeFragment:
-		return "Код для анонимного номера приходит в Fragment"
+		return tr("Код для анонимного номера приходит в Fragment")
 	case tgapi.CodeEmail:
-		return "Код отправлен на почту " + info.Detail
+		return tr("Код отправлен на почту ") + info.Detail
 	case tgapi.CodeEmailSetup:
-		return "Telegram просит сначала задать почту для входа — сделайте это в официальном приложении"
+		return tr("Telegram просит сначала задать почту для входа — сделайте это в официальном приложении")
 	}
-	return "Код отправлен на " + phone
+	return tr("Код отправлен на ") + phone
 }
 
 // errorBox — сообщение об ошибке: значок и текст, который переносится по
@@ -464,15 +478,15 @@ const qrSide = 246
 // Размер берётся у картинки: модуль в ней целое число пикселей, при
 // масштабировании код смазывается.
 func qrView(st AuthState) ui.View {
-	var code ui.View = ui.Label("Готовим код…").Style(stMuted)
+	var code ui.View = ui.Label(tr("Готовим код…")).Style(stMuted)
 	if st.QR != nil {
 		side := float32(st.QR.Bounds().Dx())
 		code = ui.Image(covers.RoundCorners(st.QR, 10)).ContentSize(side, side)
 	}
 	steps := []string{
-		"Откройте Telegram на телефоне",
-		"Настройки → Устройства → Подключить устройство",
-		"Наведите камеру на код и подтвердите вход",
+		tr("Откройте Telegram на телефоне"),
+		tr("Настройки → Устройства → Подключить устройство"),
+		tr("Наведите камеру на код и подтвердите вход"),
 	}
 	list := make([]ui.View, len(steps))
 	for i, s := range steps {
@@ -502,7 +516,7 @@ func (a *App) loginView() ui.View {
 	primary := func(label string, fn func()) ui.View { return button(label, true, fn) }
 	secondary := func(items ...ui.View) ui.View { return ui.HBox(items...).Spacing(8) }
 	back := func(to AuthStep) ui.View {
-		return button("Назад", false, func() { a.stopQR(); a.setAuth(to, nil) })
+		return button(tr("Назад"), false, func() { a.stopQR(); a.setAuth(to, nil) })
 	}
 
 	// Когда ключа ещё нет, сценарий начинается с него — нумерация сдвигается.
@@ -518,24 +532,24 @@ func (a *App) loginView() ui.View {
 	var s step
 	switch st.Step {
 	case AuthConnecting:
-		s = step{title: "Подключаемся к Telegram", hint: "Это займёт несколько секунд"}
+		s = step{title: tr("Подключаемся к Telegram"), hint: tr("Это займёт несколько секунд")}
 	case AuthCode:
 		s = step{
-			caption: fmt.Sprintf("Шаг %d", codeNo), title: "Код из Telegram",
+			caption: fmt.Sprintf(tr("Шаг %d"), codeNo), title: tr("Код из Telegram"),
 			hint: codeHint(st.Phone, st.Code),
 			fields: []ui.View{
 				inputField(a.icons.check, "12345", &a.code, dropArg(a.signIn)),
-				secondary(primary("Войти", a.signIn), back(AuthPhone)),
+				secondary(primary(tr("Войти"), a.signIn), back(AuthPhone)),
 			},
 		}
 		// Повтор возможен, только если сервер назвал запасной канал — обычно звонок.
 		if st.Code.Resend {
-			s.fields = append(s.fields, secondary(button("Прислать код ещё раз", false, a.resendCode)))
+			s.fields = append(s.fields, secondary(button(tr("Прислать код ещё раз"), false, a.resendCode)))
 		}
 	case AuthQR:
 		s = step{
-			caption: fmt.Sprintf("Шаг %d", phoneNo), title: "Вход по QR-коду",
-			hint:   "Отсканируйте код в приложении Telegram на телефоне",
+			caption: fmt.Sprintf(tr("Шаг %d"), phoneNo), title: tr("Вход по QR-коду"),
+			hint:   tr("Отсканируйте код в приложении Telegram на телефоне"),
 			fields: []ui.View{qrView(st), centered(back(AuthPhone))},
 		}
 	case AuthPassword:
@@ -544,35 +558,35 @@ func (a *App) loginView() ui.View {
 			backTo = AuthPhone
 		}
 		s = step{
-			caption: "Почти готово", title: "Облачный пароль",
-			hint: "У аккаунта включена двухфакторная защита",
+			caption: tr("Почти готово"), title: tr("Облачный пароль"),
+			hint: tr("У аккаунта включена двухфакторная защита"),
 			fields: []ui.View{
 				secretField(&a.password, dropArg(a.enterPassword)),
-				secondary(primary("Продолжить", a.enterPassword), back(backTo)),
+				secondary(primary(tr("Продолжить"), a.enterPassword), back(backTo)),
 			},
 		}
 	case AuthPhone:
 		s = step{
-			caption: fmt.Sprintf("Шаг %d", phoneNo), title: "Номер телефона",
-			hint: "В международном формате: +7 900 123-45-67",
+			caption: fmt.Sprintf(tr("Шаг %d"), phoneNo), title: tr("Номер телефона"),
+			hint: tr("В международном формате: +7 900 123-45-67"),
 			fields: []ui.View{
 				inputField(a.icons.user, "+7 900 123-45-67", &a.phone, dropArg(a.sendCode)),
-				secondary(primary("Отправить код", a.sendCode),
+				secondary(primary(tr("Отправить код"), a.sendCode),
 					// Надёжнее кода: телефон сам подтверждает вход, сообщение искать не нужно.
-					button("Или по QR-коду", false, a.startQR)),
+					button(tr("Или по QR-коду"), false, a.startQR)),
 			},
 		}
 	default: // демо-режим: ключа ещё нет — с него и начинаем
 		s = step{
-			caption: "Шаг 1", title: "Ключ приложения",
-			hint: "Telegram выдаёт каждому приложению личный ключ. Создайте его один раз на my.telegram.org и вставьте два значения — они останутся только на этом компьютере.",
+			caption: tr("Шаг 1"), title: tr("Ключ приложения"),
+			hint: tr("Telegram выдаёт каждому приложению личный ключ. Создайте его один раз на my.telegram.org и вставьте два значения — они останутся только на этом компьютере."),
 			fields: []ui.View{
-				inputField(a.icons.user, "api_id — число, например 1234567", &a.apiID, dropArg(a.saveAPI)),
-				inputField(nil, "api_hash — строка с той же страницы", &a.apiHash, dropArg(a.saveAPI)),
-				secondary(primary("Продолжить", a.saveAPI)),
+				inputField(a.icons.user, tr("api_id — число, например 1234567"), &a.apiID, dropArg(a.saveAPI)),
+				inputField(nil, tr("api_hash — строка с той же страницы"), &a.apiHash, dropArg(a.saveAPI)),
+				secondary(primary(tr("Продолжить"), a.saveAPI)),
 				secondary(
-					button("Открыть my.telegram.org", false, a.openKeyPage),
-					button("Позже", false, func() { a.openTab(TabHome) }),
+					button(tr("Открыть my.telegram.org"), false, a.openKeyPage),
+					button(tr("Позже"), false, func() { a.openTab(TabHome) }),
 				),
 			},
 		}
@@ -588,7 +602,7 @@ func (a *App) loginView() ui.View {
 	fields := s.fields
 	if st.Busy && len(fields) > 0 {
 		fields = fields[:1] // ждём ответ — кнопки убираем
-		fields = append(fields, ui.Label("Ждём ответа Telegram…").Style(stSmall))
+		fields = append(fields, ui.Label(tr("Ждём ответа Telegram…")).Style(stSmall))
 	}
 	if st.Error != "" {
 		fields = append(fields, a.errorBox(st.Error))

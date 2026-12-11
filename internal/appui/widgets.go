@@ -473,8 +473,8 @@ func (a *App) trackRow(t domain.Track, current bool, onPlay func()) ui.View {
 	}
 	suffix = append(suffix,
 		ui.Label(formatDuration(t.Duration)).Style(stCaption),
-		a.iconButton(heart, iconSize, 36, heartStyle, "В избранное", func() { a.lib.ToggleLike(t) }),
-		a.iconButton(a.icons.more, iconSize, 36, stIcon, "Ещё", func() { a.openTrackMenu(t) }),
+		a.iconButton(heart, iconSize, 36, heartStyle, tr("В избранное"), func() { a.lib.ToggleLike(t) }),
+		a.iconButton(a.icons.more, iconSize, 36, stIcon, tr("Ещё"), func() { a.openTrackMenu(t) }),
 	)
 	return wui.ListRow(t.DisplayTitle()).Subtitle(t.DisplayArtist()).
 		Prefix(a.cover(t, 44)).
@@ -508,7 +508,7 @@ func (a *App) trackList(tracks []domain.Track) ui.View {
 	}
 	a.hidden, a.hiddenPage = len(tracks)-shown, a.pageKey()
 	if a.hidden > 0 {
-		more := button("Показать ещё "+count(min(a.hidden, listStep), "трек", "трека", "треков"), false, a.showMore)
+		more := button(tr("Показать ещё ")+count(min(a.hidden, listStep), tr("трек"), tr("трека"), tr("треков")), false, a.showMore)
 		rows = append(rows, ui.HBox(ui.HBox().MainWeight(1), more, ui.HBox().MainWeight(1)).
 			Paddings(geometry.Insets{Top: 12, Bottom: 12}))
 		a.watchMore()
@@ -575,7 +575,7 @@ func formatDuration(d time.Duration) string {
 	return fmt.Sprintf("%d:%02d", minutes, seconds)
 }
 
-// count — число со словом в правильной форме: count(3, "трек", "трека", "треков").
+// count — число со словом в правильной форме: count(3, tr("трек"), tr("трека"), tr("треков")).
 // У больших чисел разделены разряды: 35 612 треков.
 func count(n int, one, few, many string) string {
 	word := many

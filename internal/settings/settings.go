@@ -37,6 +37,7 @@ type Settings struct {
 	Repeat       int     `json:"repeat"`
 	Shuffle      bool    `json:"shuffle"`
 	CacheLimitMB int     `json:"cache_limit_mb"`
+	Lang         string  `json:"lang"` // "", "ru" или "en"; пусто — как у системы
 	APIID        int     `json:"api_id,omitempty"`
 	APIHash      string  `json:"api_hash,omitempty"`
 }
