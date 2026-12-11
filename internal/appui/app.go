@@ -1131,11 +1131,16 @@ func (a *App) openQueue() {
 	a.showDialog(dialog{Kind: "queue"})
 	a.watchQueue()
 	// Первый кадр: прокрутить ленту так, чтобы играющий трек был виден.
+	// Задержка даёт диалогу собраться, а сама прокрутка — только в потоке
+	// интерфейса: раскладка с измерениями pango не переносит соседних
+	// потоков, и однажды такое соседство кончилось порчей C-кучи (SIGABRT).
 	time.AfterFunc(80*time.Millisecond, func() {
-		if sv, ok := a.app.FindWidget("main", queueScrollID).(*gui.ScrollView); ok {
-			offset := float32(queueIndexOffset(a.queueIndex, a.queueFrom)) - 140
-			sv.SetScrollY(max(offset, 0))
-		}
+		a.post(func() {
+			if sv, ok := a.app.FindWidget("main", queueScrollID).(*gui.ScrollView); ok {
+				offset := float32(queueIndexOffset(a.queueIndex, a.queueFrom)) - 140
+				sv.SetScrollY(max(offset, 0))
+			}
+		})
 	})
 }
 
@@ -1173,14 +1178,17 @@ func (a *App) watchQueue() {
 		switch {
 		case a.queueFrom > 0 && float64(sv.ScrollY()) < 120:
 			// У верхнего края показанного окна: добавить строки сверху и
-			// вернуть прокрутку, чтобы содержимое не прыгнуло.
+			// вернуть прокрутку, чтобы содержимое не прыгнуло. Прокрутка —
+			// только в потоке интерфейса, как и первое позиционирование.
 			added := min(120, a.queueFrom)
 			a.queueFrom -= added
 			a.queueRev.Set(a.queueRev.Peek() + 1)
 			time.AfterFunc(80*time.Millisecond, func() {
-				if q, ok := a.app.FindWidget("main", queueScrollID).(*gui.ScrollView); ok {
-					q.SetScrollY(q.ScrollY() + float32(added)*float32(avg))
-				}
+				a.post(func() {
+					if q, ok := a.app.FindWidget("main", queueScrollID).(*gui.ScrollView); ok {
+						q.SetScrollY(q.ScrollY() + float32(added)*float32(avg))
+					}
+				})
 			})
 		case a.queueTo < len(a.queueTracks) && float64(child.Height-view.Height-sv.ScrollY()) < 120:
 			// У нижнего края: добавить строки снизу; текущая прокрутка не
