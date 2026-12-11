@@ -30,8 +30,8 @@ tone 48000 stereo tone-24-48k.wav -c:a pcm_s24le
 tone 44100 stereo tone-44k.wav -c:a pcm_s16le
 tone 22050 mono tone-f32mono-22k.wav -c:a pcm_f32le
 tone 44100 stereo tone-44k.ogg -c:a libvorbis -q:a 4
-
-# Форматы, которые плеер пока не декодирует: тест ждёт от них ErrUnsupported.
+tone 48000 stereo tone-48k.opus -c:a libopus
+tone 48000 mono tone-mono-48k.opus -c:a libopus
 tone 48000 stereo tone-opus-48k.ogg -c:a libopus
 tone 44100 stereo tone-44k.m4a -c:a aac -b:a 128k
 

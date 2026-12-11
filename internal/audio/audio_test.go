@@ -75,7 +75,7 @@ func TestDecode(t *testing.T) {
 		"tone-cbr-44k.mp3", "tone-vbr-44k.mp3", "tone-cbr-48k.mp3",
 		"tone-16-44k.flac", "tone-24-96k.flac",
 		"tone-mono-44k.wav", "tone-24-48k.wav", "tone-f32mono-22k.wav", "tone-44k.wav",
-		"tone-44k.ogg",
+		"tone-44k.ogg", "tone-48k.opus", "tone-mono-48k.opus", "tone-opus-48k.ogg", "tone-44k.m4a",
 	}
 	for _, name := range files {
 		t.Run(name, func(t *testing.T) {
@@ -97,7 +97,7 @@ func TestDecode(t *testing.T) {
 }
 
 func TestUnsupported(t *testing.T) {
-	for _, name := range []string{"random.bin", "tone-opus-48k.ogg", "tone-44k.m4a"} {
+	for _, name := range []string{"random.bin"} {
 		s, err := openTest(filepath.Join("testdata", name))
 		if s != nil {
 			s.Close()
@@ -116,6 +116,7 @@ func TestSeek(t *testing.T) {
 		"tone-cbr-44k.mp3", "tone-vbr-44k.mp3", "tone-cbr-48k.mp3",
 		"tone-16-44k.flac", "tone-24-96k.flac",
 		"tone-mono-44k.wav", "tone-24-48k.wav", "tone-44k.ogg", "tone-44k.wav",
+		"tone-48k.opus", "tone-opus-48k.ogg", "tone-44k.m4a",
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join("testdata", name)

@@ -116,7 +116,15 @@ func (s *vorbisSource) buildIndex() {
 }
 
 // setIndexLocked запоминает декодер с длиной и перемоткой; mu удерживается.
+// Length читает весь файл и на битом входе может паниковать в недрах
+// oggvorbis: индекс признаётся негодным, а не роняет приложение.
 func (s *vorbisSource) setIndexLocked(dec *oggvorbis.Reader) {
+	defer func() {
+		if recover() != nil {
+			s.index, s.failed = nil, true
+			s.frames.Store(0)
+		}
+	}()
 	s.index = dec
 	s.frames.Store(dec.Length())
 }

@@ -36,6 +36,7 @@ your account over MTProto.
 - **Playlists and favorites** — your own lists, shuffle and repeat.
 - **Light and dark themes** — with a custom accent color.
 - **Two languages** — Russian and English interface: switched in settings, follows the system by default.
+- **Updates** — the app notices a fresh GitHub release by itself and offers to open its page.
 - **Desktop integration** — media keys and a media widget with cover art (MPRIS), a launcher with an icon.
 - **Demo mode** — without Telegram API keys: fictional tracks and synthesized audio, just to look around.
 
@@ -88,9 +89,10 @@ in demo mode.
 
 ## Formats
 
-MP3, FLAC, WAV and Ogg Vorbis are supported. M4A/AAC and Opus are not decoded:
-the app never runs external programs like ffmpeg and relies on pure-Go
-libraries only. Tested on Linux (X11 and Wayland).
+MP3, FLAC, WAV, Ogg Vorbis, Ogg Opus and AAC (M4A) are supported. The decoders
+are pure Go — the app never runs external programs like ffmpeg. A damaged or
+disguised file cannot execute code: a broken stream loses its audio or seeking,
+while the app keeps running. Tested on Linux (X11 and Wayland) and Windows.
 
 ## Support
 

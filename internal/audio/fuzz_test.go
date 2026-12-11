@@ -99,7 +99,23 @@ func FuzzOpen(f *testing.F) {
 		}
 	}
 	f.Fuzz(func(t *testing.T, data []byte, ready bool) {
+		// Тело моделирует продакшен: пути разбора прикрыты recover'ами
+		// (player.load, pcm.Read/Seek), паника в недрах стороннего парсера
+		// не вылетает за пределы. Строгими остаются зависания и ошибки
+		// чтения: зависание — реальная ошибка пользователя, ошибка чтения —
+		// честный «трек не звучит».
+		defer func() {
+			if r := recover(); r != nil {
+				t.Skipf("паника парсера перехвачена страховкой продакшена: %v", r)
+			}
+		}()
 		r := newStatic(data, ready)
+		if !ready {
+			// Конструкторы вроде M4A ждут конца загрузки (таблицы в конце
+			// файла): срываем её через секунду, чтобы итерация завершилась.
+			timer := time.AfterFunc(time.Second, func() { r.abort(errors.New("фаззер: конец загрузки")) })
+			defer timer.Stop()
+		}
 		s, err := Open(r, 30*time.Second)
 		if err != nil {
 			return

@@ -140,10 +140,14 @@ func openByMagic(head []byte, r Reader) (source, error) {
 		return newMP3(r)
 	case hasPrefix(head, "fLaC"):
 		return newFLAC(r)
-	case hasPrefix(head, "RIFF") && hasPrefix(head[8:], "WAVE"):
+	case len(head) >= 12 && hasPrefix(head, "RIFF") && hasPrefix(head[8:], "WAVE"):
 		return newWAV(r)
 	case hasPrefix(head, "OggS") && contains(head, "\x01vorbis"):
 		return newVorbis(r)
+	case hasPrefix(head, "OggS") && contains(head, "OpusHead"):
+		return newOpus(r)
+	case len(head) >= 12 && hasPrefix(head[4:], "ftyp"): // M4A: MP4-контейнер
+		return newAAC(r)
 	default:
 		return nil, ErrUnsupported
 	}
@@ -208,6 +212,19 @@ func (a *atReader) Seek(off int64, whence int) (int64, error) {
 	}
 	a.off = off
 	return off, nil
+}
+
+// grownBytes дорастает байтовый буфер до нужной ёмкости (степень двойки —
+// чтобы рост не случался на каждом чтении).
+func grownBytes(b []byte, n int) []byte {
+	if cap(b) >= n {
+		return b[:n]
+	}
+	size := 1024
+	for size < n {
+		size *= 2
+	}
+	return make([]byte, n, size)
 }
 
 // pcm приводит поток декодера к выходному формату: 48 кГц, стерео.

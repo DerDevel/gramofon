@@ -38,6 +38,7 @@ import (
 	"gramofon/internal/search"
 	"gramofon/internal/settings"
 	"gramofon/internal/tgapi"
+	"gramofon/internal/update"
 )
 
 // Options — что нужно для запуска интерфейса.
@@ -180,6 +181,8 @@ type App struct {
 	pageMemo      pageTracks  // музыка открытой страницы; только в потоке интерфейса
 	coversPending atomic.Bool // об обложках уже напомнили — повторное напоминание ждёт таймер
 	closed        atomic.Bool // окно закрыто: отложенные напоминания больше не нужны
+
+	pendingUpdate string // номер свежего релиза, если он новее текущей версии; читает только поток интерфейса
 
 	moreWatch  *ui.Timer // следит за прокруткой страницы со скрытыми строками; nil — следить не за чем
 	hidden     int       // сколько строк списка скрыто на странице hiddenPage
@@ -629,6 +632,19 @@ func (a *App) subscribe() {
 			}
 		})
 	})
+
+	// Свежий релиз на GitHub: одна проверка при старте, ошибки сети молча.
+	go func() {
+		latest, ok := update.Check(context.Background(), brand.Version)
+		if !ok {
+			return
+		}
+		a.post(func() {
+			a.pendingUpdate = latest
+			a.showToast(tr("Доступна новая версия Граммофона: ") + latest + tr(" — открыть страницу релизов можно в настройках"))
+			a.settingsRev.Set(a.settingsRev.Peek() + 1)
+		})
+	}()
 }
 
 // playingID — ключ трека, который грузится или играет; "" — ничего.

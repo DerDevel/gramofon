@@ -17,6 +17,7 @@ import (
 	"gramofon/internal/player"
 	"gramofon/internal/settings"
 	"gramofon/internal/tgapi"
+	"gramofon/internal/update"
 )
 
 // screenView выбирает экран по вкладке.
@@ -370,7 +371,16 @@ func (a *App) settingsView() ui.View {
 				button(tr("Войти"), true, func() { a.openTab(TabLogin) })),
 		))
 	}
-	rows = append(rows, ui.Label(brand.AppName+" "+a.opts.Version).Style(stSmall))
+	// Строка версии; когда на GitHub есть свежий релиз — рядом кнопка.
+	version := ui.HBox(ui.Label(brand.AppName+" "+a.opts.Version).Style(stSmall), ui.HBox().MainWeight(1))
+	if a.pendingUpdate != "" {
+		version = version.Children(button(tr("Открыть страницу релизов"), false, func() {
+			if err := a.app.OpenURL(update.Page); err != nil {
+				a.showToast(tr("Не удалось открыть браузер: ") + err.Error())
+			}
+		}))
+	}
+	rows = append(rows, version)
 	return page(rows...)
 }
 

@@ -49,6 +49,10 @@ require (
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/segmentio/asm v1.2.1 // indirect
 	github.com/shopspring/decimal v1.6.0 // indirect
+	github.com/tphakala/go-aac v0.7.2 // indirect
+	github.com/tphakala/go-m4a v0.9.0 // indirect
+	github.com/tphakala/go-opus v1.4.0 // indirect
+	github.com/tphakala/simd v1.16.0 // indirect
 	github.com/xuges/gothread v0.0.1 // indirect
 	github.com/yuin/goldmark v1.8.7 // indirect
 	go.opentelemetry.io/otel v1.48.0 // indirect

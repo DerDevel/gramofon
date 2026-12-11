@@ -97,6 +97,14 @@ github.com/shopspring/decimal v1.6.0 h1:DcTwjCj4tJPLuGZYsR9W0hyX9pQwMIkdo26Ig1T9
 github.com/shopspring/decimal v1.6.0/go.mod h1:gawqmDU56v4yIKSwfBSFip1HdCCXN8/+DMd9qYNcwME=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
+github.com/tphakala/go-aac v0.7.2 h1:jUJG92lq5tNLEABdL1Ph4whaTgPwopiA+t8FKwaMXro=
+github.com/tphakala/go-aac v0.7.2/go.mod h1:I+Cu4G/0EvZbLOG1PVyDCKGp6c7Rte838nkCv8r66l8=
+github.com/tphakala/go-m4a v0.9.0 h1:ak+fSAeXUKeZHQ1T7aoCtffaXXSlyd4xEO3c2W9evAc=
+github.com/tphakala/go-m4a v0.9.0/go.mod h1:04BL9UcJL45OKLyeijoaZ7oIE9TCyPEnhNsDHPiGbPY=
+github.com/tphakala/go-opus v1.4.0 h1:Rt63c7OjPq7Fe2jQgUfQxQl1BC21CEnrLULNdxtffP8=
+github.com/tphakala/go-opus v1.4.0/go.mod h1:BjrAk2Jf16arkoj6aeIeE/Nnsnq3IRJgzY+kNn3jlH4=
+github.com/tphakala/simd v1.16.0 h1:dHw1NIuN56pjKsbi3uYdXQMYaGgT7brYXkdn3tsWDKQ=
+github.com/tphakala/simd v1.16.0/go.mod h1:eO53GkWg40mRbr2tzs0Xb1IMZQ5U8cMR+Aa1RlXUinE=
 github.com/xuges/gothread v0.0.1 h1:p7htnVMoRH1Iqw9Pvh3Q7pPPwnhifSkFreezmfcq3ho=
 github.com/xuges/gothread v0.0.1/go.mod h1:KIUrNt1xHSEV9TQL+D6Y6QrIQ9SUOqv/iflQcI19xHI=
 github.com/xyproto/randomstring v1.0.5 h1:YtlWPoRdgMu3NZtP45drfy1GKoojuR7hmRcnhZqKjWU=

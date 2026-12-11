@@ -102,8 +102,16 @@ func (s *mp3Source) buildIndex() {
 	s.ready.Broadcast()
 }
 
-// setIndexLocked запоминает готовый индекс; mu удерживается.
+// setIndexLocked запоминает готовый индекс; mu удерживается. Length разбирает
+// файл и на битом входе паникует в недрах go-mp3: индекс признаётся негодным
+// (без перемотки), а не роняет приложение.
 func (s *mp3Source) setIndexLocked(d *mp3.Decoder) {
+	defer func() {
+		if recover() != nil {
+			s.index, s.failed = nil, true
+			s.frames.Store(0)
+		}
+	}()
 	s.index = d
 	s.frames.Store(d.Length() / (Channels * 2))
 }
