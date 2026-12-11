@@ -1,7 +1,7 @@
 {
   "FixedFileInfo": {
-    "FileVersion": {"Major": 0, "Minor": 3, "Patch": 5, "Build": 0},
-    "ProductVersion": {"Major": 0, "Minor": 3, "Patch": 5, "Build": 0}
+    "FileVersion": {"Major": 0, "Minor": 3, "Patch": 6, "Build": 0},
+    "ProductVersion": {"Major": 0, "Minor": 3, "Patch": 6, "Build": 0}
   },
   "StringFileInfo": {
     "ProductName": "Граммофон",

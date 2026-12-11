@@ -5,6 +5,7 @@ package player
 
 import (
 	"context"
+	"fmt"
 	"math/rand/v2"
 	"slices"
 	"sync"
@@ -426,6 +427,14 @@ func (c *Controller) releaseLocked(p *prepared) {
 // открывает его: играем, не дожидаясь конца загрузки. Результат применяется,
 // только если за это время не начали другой трек.
 func (c *Controller) load(ctx context.Context, gen uint64, t domain.Track, p *prepared) {
+	// Парсеры форматов читают недоверенные байты из Telegram; сбой разбора
+	// даже в сторонней библиотеке не должен ронять всё приложение — трек
+	// просто не звучит, интерфейс показывает «не удалось воспроизвести».
+	defer func() {
+		if r := recover(); r != nil {
+			c.fail(gen, t, fmt.Errorf("повреждённый файл: %v", r))
+		}
+	}()
 	var file File
 	if p != nil {
 		file = p.file

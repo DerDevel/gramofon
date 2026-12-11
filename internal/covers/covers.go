@@ -228,6 +228,19 @@ func (s *Service) Small(t domain.Track) image.Image {
 
 // load ищет настоящую обложку — в файле из кэша, затем в миниатюре Telegram.
 func (s *Service) load(t domain.Track) {
+	// Картинка приходит из недоверенного источника; сбой разбора не должен
+	// убивать загрузчика обложек — трек остаётся с генерируемой обложкой,
+	// а попытка помечается «искали», чтобы не повторяться бесконечно.
+	defer func() {
+		if r := recover(); r != nil {
+			s.mu.Lock()
+			s.loaded[t.ID] = true
+			delete(s.pending, t.ID)
+			delete(s.waiters, t.ID)
+			s.mu.Unlock()
+			_ = r
+		}
+	}()
 	img := s.fromFile(t)
 	if img == nil {
 		ctx, cancel := context.WithTimeout(context.Background(), thumbTimeout)

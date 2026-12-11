@@ -238,7 +238,15 @@ func (p *pcm) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-func (p *pcm) Read(out []byte) (int, error) {
+func (p *pcm) Read(out []byte) (n int, err error) {
+	// recover объявлен до Lock, чтобы сработать после разблокировки: сбой
+	// парсера на недоверенных байтах отдаёт конец трека вместо вылета
+	// приложения (паника в любой горутине убивает процесс целиком).
+	defer func() {
+		if r := recover(); r != nil {
+			n, err = 0, io.EOF
+		}
+	}()
 	if len(out) == 0 {
 		return 0, nil
 	}
@@ -267,7 +275,7 @@ func (p *pcm) Read(out []byte) (int, error) {
 			return 0, err
 		}
 	}
-	n := copy(out, p.buf[p.start:])
+	n = copy(out, p.buf[p.start:])
 	p.start += n
 	// Убираем уже проигранное, чтобы буфер не рос вместе с треком.
 	if p.start > 0 && (p.start == len(p.buf) || p.start >= 1<<16) {
@@ -280,10 +288,17 @@ func (p *pcm) Read(out []byte) (int, error) {
 	return n, nil
 }
 
-func (p *pcm) Seek(pos time.Duration) error {
+func (p *pcm) Seek(pos time.Duration) (err error) {
 	if !isReady(p.r) {
 		return ErrLoading // чтение может ждать данные, и не под замком его не перемотать
 	}
+	// Перемотка тоже разбирает недоверенные байты: сбой парсера — отказ
+	// перемотки, а не вылет.
+	defer func() {
+		if r := recover(); r != nil {
+			err = errNoIndex
+		}
+	}()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	frame := int64(float64(pos) * float64(p.src.Rate()) / float64(time.Second))
