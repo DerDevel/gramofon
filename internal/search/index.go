@@ -215,6 +215,20 @@ func (x *Index) Latest(n int) []domain.Track {
 	return limit(out, n)
 }
 
+// LatestAll — вся коллекция индекса от новых к старым: «Играть всё» на полке
+// «Новинки» ставит в очередь её целиком (на карточках показаны первые 20),
+// а не только видимые полки.
+func (x *Index) LatestAll() []domain.Track {
+	x.mu.RLock()
+	var out []domain.Track
+	for _, key := range x.order {
+		out = append(out, x.shelves[key].Tracks...)
+	}
+	x.mu.RUnlock()
+	slices.SortStableFunc(out, func(a, b domain.Track) int { return b.Date.Compare(a.Date) })
+	return out
+}
+
 // More сообщает, ждёт ли источник продолжения выкачки: в нём ещё есть музыка,
 // которую индекс не успел принести.
 func (x *Index) More(src domain.Source) bool {

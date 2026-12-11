@@ -81,7 +81,9 @@ func (a *App) homeView() ui.View {
 	if latest := x.Latest(20); len(latest) > 0 {
 		rows = append(rows, a.shelf(tr("Новинки"), a.trackCards(latest, 20), shelfRows,
 			ui.Label(count(data.Count, tr("трек"), tr("трека"), tr("треков"))+tr(" в коллекции")).Style(stSmall),
-			smallButton(tr("Играть всё"), func() { a.playAll(latest, 0) })))
+			// «Играть всё» ставит в очередь всю коллекцию — на карточках полки
+			// только первые 20; свежесть берётся на момент щелчка.
+			smallButton(tr("Играть всё"), func() { a.playAll(a.atIndex().LatestAll(), 0) })))
 	}
 	if len(data.Artists) > 0 {
 		cards := make([]ui.View, len(data.Artists))

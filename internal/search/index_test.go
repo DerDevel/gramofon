@@ -281,6 +281,11 @@ func TestIndexSummary(t *testing.T) {
 	if len(latest) != 3 || latest[0].Source != user || latest[1].Source != user || latest[2].Source != channel {
 		t.Errorf("Latest должен идти от самого нового: %+v", latest)
 	}
+	// «Играть всё» на полке «Новинки» ставит всю коллекцию, а не видимые полки.
+	all := x.LatestAll()
+	if len(all) != 5 || all[0].Source != user || all[4].Source != channel {
+		t.Errorf("LatestAll должен отдать все %d треков от самых новых, а отдал %d", 5, len(all))
+	}
 	stats := x.Stats()
 	if len(stats) != 2 || stats[0].Source != channel || stats[0].Count != 3 {
 		t.Errorf("Stats %+v", stats)
