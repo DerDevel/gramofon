@@ -21,6 +21,7 @@ type trickle struct {
 	open int64 // сколько байт от начала уже доступно
 	done chan struct{}
 	wake chan struct{} // закрывается, когда доступное выросло
+	err  error         // не nil — загрузка сорвалась
 }
 
 func newTrickle(data []byte, open int64) *trickle {
@@ -40,6 +41,14 @@ func (t *trickle) grow(open int64) {
 func (t *trickle) finish() {
 	t.grow(int64(len(t.data)))
 	t.mu.Lock()
+	close(t.done)
+	t.mu.Unlock()
+}
+
+// abort срывает загрузку: Done закрывается, Err объясняет причину.
+func (t *trickle) abort(err error) {
+	t.mu.Lock()
+	t.err = err
 	close(t.done)
 	t.mu.Unlock()
 }
@@ -105,8 +114,12 @@ func (t *trickle) Size() int64 {
 }
 
 func (t *trickle) Done() <-chan struct{} { return t.done }
-func (t *trickle) Err() error            { return nil }
-func (t *trickle) Close() error          { return nil }
+func (t *trickle) Err() error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.err
+}
+func (t *trickle) Close() error { return nil }
 
 // within запускает read и падает, если тот не закончился за timeout:
 // чтение догружающегося файла не должно ждать больше, чем открыто.
@@ -228,4 +241,56 @@ func TestReadAtWaits(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+// Сорвавшаяся загрузка не должна ронять приложение: горутина индекса у MP3
+// и Vorbis получала nil вместо декодера и звала у него Length — SIGSEGV
+// (паника 2026-12-11: трек пропустили, пока он ещё докачивался, и загрузка
+// отменилась). Теперь индекс честно признаётся негодным: перемотка у такого
+// трека не заработает, но играть он играет.
+func TestBuildIndexOnAbortedDownload(t *testing.T) {
+	t.Run("MP3", func(t *testing.T) {
+		data, err := os.ReadFile(filepath.Join("testdata", "tone-cbr-44k.mp3"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := newTrickle(data, int64(len(data))) // байты есть, загрузка не завершена
+		s, err := newMP3(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		r.abort(errors.New("загрузка сорвалась"))
+		waitFailed(t, &s.mu, &s.failed)
+	})
+	t.Run("Vorbis", func(t *testing.T) {
+		data, err := os.ReadFile(filepath.Join("testdata", "tone-44k.ogg"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := newTrickle(data, int64(len(data)))
+		s, err := newVorbis(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		r.abort(errors.New("загрузка сорвалась"))
+		waitFailed(t, &s.mu, &s.failed)
+	})
+}
+
+// waitFailed ждёт, пока горутина индекса выставит failed.
+func waitFailed(t *testing.T, mu *sync.Mutex, failed *bool) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		ok := *failed
+		mu.Unlock()
+		if ok {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("после срыва загрузки индекс не признан негодным")
 }

@@ -89,6 +89,8 @@ func (s *mp3Source) buildIndex() {
 	var err error
 	if s.r.Err() == nil {
 		d, err = mp3.NewDecoder(&atReader{r: s.r})
+	} else {
+		err = s.r.Err() // загрузка сорвалась: индекса не будет, seek не заработает
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
