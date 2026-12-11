@@ -36,6 +36,7 @@ your account over MTProto.
 - **Playlists and favorites** — your own lists, shuffle and repeat.
 - **Light and dark themes** — with a custom accent color.
 - **Two languages** — Russian and English interface: switched in settings, follows the system by default.
+- **Shelves your way** — horizontal scrolling by mouse wheel or by dragging (with a direction option).
 - **Updates** — the app notices a fresh GitHub release by itself and offers to open its page.
 - **Desktop integration** — media keys and a media widget with cover art (MPRIS), a launcher with an icon.
 - **Demo mode** — without Telegram API keys: fictional tracks and synthesized audio, just to look around.

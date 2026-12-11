@@ -343,10 +343,23 @@ func (a *App) settingsView() ui.View {
 			func() { a.settings.Update(func(x *settings.Settings) { x.CacheLimitMB = gb * 1024 }) }))
 	}
 
+	dragChips := ui.HBox(
+		a.chip(tr("Колесо"), !s.ShelfDrag, func() { a.setShelfDrag(false) }),
+		a.chip(tr("Перетаскивание"), s.ShelfDrag, func() { a.setShelfDrag(true) }),
+	).Spacing(8).CrossAlign(layout.CrossCenter)
+	// Направление важно только в режиме перетаскивания: естественное — лента
+	// следует за рукой, как на телефоне; обратное — как полоса прокрутки.
+	dirChips := ui.HBox(
+		a.chip(tr("Естественное"), !s.ShelfDragInvert, func() { a.setShelfDragInvert(false) }),
+		a.chip(tr("Обратное"), s.ShelfDragInvert, func() { a.setShelfDragInvert(true) }),
+	).Spacing(8).CrossAlign(layout.CrossCenter)
+
 	rows := []ui.View{
 		card(tr("Внешний вид"),
 			row(tr("Тема"), tr("«Системная» следует настройкам ОС."), themeChips),
 			row(tr("Язык интерфейса"), "", langChips),
+			row(tr("Горизонтальная прокрутка"), tr("Колесо над полкой листает её вбок — или полки двигаются перетаскиванием, а колесо крутит страницу."), dragChips),
+			row(tr("Направление перетаскивания"), tr("Естественное — лента следует за рукой; обратное — как полоса прокрутки."), dirChips),
 			accent,
 		),
 		card(tr("Звук"),
@@ -391,6 +404,16 @@ func (a *App) setTheme(theme settings.Theme) {
 // setLang меняет язык интерфейса: пусто — как у системы.
 func (a *App) setLang(v string) {
 	a.settings.Update(func(s *settings.Settings) { s.Lang = v })
+}
+
+// setShelfDrag включает перемещение полок перетаскиванием вместо колеса.
+func (a *App) setShelfDrag(v bool) {
+	a.settings.Update(func(s *settings.Settings) { s.ShelfDrag = v })
+}
+
+// setShelfDragInvert меняет направление перетаскивания полок.
+func (a *App) setShelfDragInvert(v bool) {
+	a.settings.Update(func(s *settings.Settings) { s.ShelfDragInvert = v })
 }
 
 func (a *App) setAccent(hex string) {

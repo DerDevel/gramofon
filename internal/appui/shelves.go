@@ -190,6 +190,39 @@ func (v *shelfScroll) Mount(ui.BuildContext) gui.Widget {
 	wheel.SetPhase(gui.PhaseCapture) // раньше встроенной обработки колеса
 	wheel.ConnectScroll(func(ctx gui.EventContext, e gui.WheelInfo) { v.wheel(ctx, e, sv) })
 	sv.AddEventController(wheel)
+
+	// Перетаскивание: полка следует за нажатой мышью (или наоборот, по
+	// настройке направления). Режим читается на каждое событие — переключение
+	// в настройках действует на все полки сразу, без пересборки страниц.
+	drag := gui.NewDragEventController()
+	// Фаза Capture: предок должен увидеть сдвиг раньше карточки-потомка,
+	// иначе клик-жест карточки перехватывает движение первым.
+	drag.SetPhase(gui.PhaseCapture)
+	// Порог жеста — 8 px: без него драг заявляет нажатие сразу и убивает
+	// клики по карточкам; с порогом клик остаётся кликом, а драг включается
+	// после сдвига.
+	drag.SetThreshold(8)
+	var anchor, sign float32
+	drag.ConnectBegin(func(_ gui.EventContext, info gui.DragInfo) {
+		s := v.app.settings.Get()
+		if !s.ShelfDrag {
+			drag.Reset()
+			return
+		}
+		sign = -1 // естественное: лента следует за рукой
+		if s.ShelfDragInvert {
+			sign = 1 // как полоса прокрутки
+		}
+		anchor = sv.ScrollX() - sign*info.Position.X
+	})
+	drag.ConnectUpdate(func(_ gui.EventContext, info gui.DragInfo) {
+		s := v.app.settings.Get()
+		if !s.ShelfDrag {
+			return
+		}
+		sv.SetScrollX(anchor + sign*info.Position.X)
+	})
+	sv.AddEventController(drag)
 	return sv
 }
 
@@ -205,6 +238,8 @@ func (v *shelfScroll) Update(ctx ui.BuildContext, widget gui.Widget) {
 
 // wheel листает полку и, когда та дошла до края, — страницу. step — цена
 // деления дельты: у колеса она в «строках», у тачпада сразу в пикселях.
+// В режиме перетаскивания колесо над полкой крутит страницу, а полку двигают
+// нажатием (см. Mount).
 func (v *shelfScroll) wheel(ctx gui.EventContext, e gui.WheelInfo, sv *gui.ScrollView) {
 	dx := e.DeltaX
 	if e.Modifiers&events.ModifierShift != 0 {
@@ -216,6 +251,14 @@ func (v *shelfScroll) wheel(ctx gui.EventContext, e gui.WheelInfo, sv *gui.Scrol
 	step := float32(1)
 	if e.Mode == events.WheelDeltaLine {
 		step = wheelNotch
+	}
+	if v.app.settings.Get().ShelfDrag {
+		// Полку двигают перетаскиванием: колесо листает страницу.
+		if page := v.app.pageScroll(); page != nil {
+			page.SetScrollY(page.ScrollY() + e.DeltaY*step)
+		}
+		ctx.StopPropagation()
+		return
 	}
 	if span := spanX(sv); span > 1 {
 		if dx != 0 { // горизонтальное намерение: только полка
