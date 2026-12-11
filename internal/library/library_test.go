@@ -57,8 +57,14 @@ func TestLikedAndRecent(t *testing.T) {
 		t.Error("после первого переключения трек должен быть в «Любимом»")
 	}
 	l.ToggleLike(track("d2"))
-	if got := ids(l.Liked()); !eq(got, []string{"d1", "d2"}) {
+	// «Любимое» читается от последних добавленных: d2 лайкнут позже d1.
+	if got := ids(l.Liked()); !eq(got, []string{"d2", "d1"}) {
 		t.Errorf("Любимое: %v", got)
+	}
+	l.ToggleLike(track("d2")) // сняли лайк
+	l.ToggleLike(track("d2")) // вернули: снова в начале списка
+	if got := ids(l.Liked()); !eq(got, []string{"d2", "d1"}) {
+		t.Errorf("Любимое после возврата лайка: %v", got)
 	}
 	if l.ToggleLike(track("d1")); l.IsLiked("d1") {
 		t.Error("после второго переключения трек должен уйти из «Любимого»")

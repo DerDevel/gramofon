@@ -81,7 +81,7 @@ func (l *Library) ToggleLike(t domain.Track) bool {
 		if i := slices.Index(d.Liked, t.ID); i >= 0 {
 			d.Liked = slices.Delete(d.Liked, i, i+1)
 		} else {
-			d.Liked = append(d.Liked, t.ID)
+			d.Liked = slices.Insert(d.Liked, 0, t.ID) // свежие лайки — в начало списка
 		}
 	}, func(d *Data) bool { return slices.Contains(d.Liked, t.ID) })
 }
@@ -190,11 +190,15 @@ func (l *Library) AddToPlaylist(id string, tracks []domain.Track) {
 			d.Tracks[t.ID] = t
 		}
 		if id == domain.LikedID {
+			// Свежие лайки — в начало: «Любимое» читается от последних
+			// добавленных к первым.
+			var fresh []string
 			for _, t := range tracks {
 				if !slices.Contains(d.Liked, t.ID) {
-					d.Liked = append(d.Liked, t.ID)
+					fresh = append(fresh, t.ID)
 				}
 			}
+			d.Liked = slices.Insert(d.Liked, 0, fresh...)
 			return
 		}
 		for i := range d.Playlists {
