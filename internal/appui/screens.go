@@ -14,7 +14,6 @@ import (
 	"gramofon/internal/brand"
 	"gramofon/internal/covers"
 	"gramofon/internal/domain"
-	"gramofon/internal/globalkeys"
 	"gramofon/internal/player"
 	"gramofon/internal/settings"
 	"gramofon/internal/tgapi"
@@ -365,12 +364,17 @@ func (a *App) settingsView() ui.View {
 			row(tr("Направление перетаскивания"), tr("Естественное — лента следует за рукой; обратное — как полоса прокрутки."), dirChips),
 			accent,
 		),
+		card(tr("Глобальные клавиши"),
+			row(tr("Пауза / играть"), "", a.hotkeyRow("play-pause", s.Hotkeys)),
+			row(tr("Следующий трек"), "", a.hotkeyRow("next", s.Hotkeys)),
+			row(tr("Предыдущий трек"), "", a.hotkeyRow("prev", s.Hotkeys)),
+			padded(ui.Label(tr("Комбинации срабатывают из любой программы: X-сервер доставляет нажатие даже без фокуса.")).Style(stSmall).
+				WrapMode(gui.WrapWordChar).MainWeight(1), geometry.Insets{Top: 4}),
+		),
 		card(tr("Звук"),
 			row(tr("Громкость"), "", volume),
 			row(tr("Повтор"), "", repeatChips),
 			row(tr("Перемешивание"), tr("Следующий трек выбирается случайно."), a.chip(tr("Включено"), s.Shuffle, func() { a.setShuffle(!s.Shuffle) })),
-			row(tr("Глобальные клавиши"), tr("Управляйте плеером из любой программы: среда предложит назначить клавиши паузы/игры и переключения треков."),
-				button(tr("Назначить"), false, a.assignGlobalKeys)),
 		),
 		card(tr("Кэш"),
 			row(tr("Скачанные треки"), tr("Сейчас ")+humanSize(a.cache.Size())+tr(". Самые давно не звучавшие удаляются, когда место кончается."),
@@ -428,33 +432,40 @@ func (a *App) setListening(v bool) {
 	a.settings.Update(func(s *settings.Settings) { s.Listening = v })
 }
 
-// assignGlobalKeys открывает диалог среды для назначения системных комбинаций
-// клавиш плеера. Комбинации действуют во всей системе; нажатия приходят
-// сигналом и управляют плеером напрямую.
-func (a *App) assignGlobalKeys() {
-	if a.globalKeys != nil { // сеанс уже жив — клавиши работают
-		a.showToast(tr("Комбинации уже назначены — проверьте их в системных настройках клавиатуры"))
-		return
+// hotkeyRow — строка настройки глобальной комбинации: текущая запись и
+// кнопки «Назначить» (открыть окно захвата) и «Сбросить» (убрать привязку).
+func (a *App) hotkeyRow(action string, hotkeys map[string]string) ui.View {
+	accel := hotkeys[action]
+	caption := tr("Не назначено")
+	if accel != "" {
+		caption = accel
 	}
-	if !a.keysPending.CompareAndSwap(false, true) {
-		return // назначение уже идёт: диалог среды ждёт пользователя
-	}
-	go func() {
-		defer a.keysPending.Store(false)
-		handle, err := globalkeys.Acquire([]globalkeys.Shortcut{
-			{ID: "play-pause", Title: tr("Пауза / играть")},
-			{ID: "next", Title: tr("Следующий трек")},
-			{ID: "prev", Title: tr("Предыдущий трек")},
-		}, func(id string) { a.post(func() { a.playerCommand(id) }) })
-		a.post(func() {
-			if err != nil {
-				a.showToast(tr("Среда не поддерживает глобальные комбинации: ") + err.Error())
-				return
-			}
-			a.globalKeys = handle
-			a.showToast(tr("Комбинации назначены — плеером можно управлять из любой программы"))
-		})
-	}()
+	return ui.HBox(
+		button(caption, false, func() { a.promptHotkey(action) }),
+		button(tr("Сбросить"), false, func() { a.applyHotkey(action, "") }),
+	).Spacing(8).CrossAlign(layout.CrossCenter)
+}
+
+// promptHotkey открывает окно захвата: следующее нажатое сочетание клавиш
+// становится глобальной комбинацией действия.
+func (a *App) promptHotkey(action string) {
+	a.hotkeyCapture = action
+	a.showDialog(dialog{Kind: "capture"})
+}
+
+// applyHotkey сохраняет захваченную комбинацию; менеджер X11 перезахватит её
+// по смене настроек.
+func (a *App) applyHotkey(action, accel string) {
+	a.settings.Update(func(s *settings.Settings) {
+		if s.Hotkeys == nil {
+			s.Hotkeys = map[string]string{}
+		}
+		if accel == "" {
+			delete(s.Hotkeys, action)
+			return
+		}
+		s.Hotkeys[action] = accel
+	})
 }
 
 // playerCommand выполняет команду по идентификатору глобальной комбинации.

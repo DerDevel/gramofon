@@ -1,0 +1,154 @@
+// Package hotkeys — системные комбинации клавиш через X11 (XGrabKey).
+// Комбинации назначаются в настройках приложения и срабатывают из любой
+// программы: X-сервер доставляет нажатие клиенту, который сделал захват,
+// независимо от того, где фокус.
+//
+// Соединение своё, отдельное от интерфейса: захват и приём нажатий не
+// зависят от цикла интерфейса.
+package hotkeys
+
+import (
+	"errors"
+	"sync"
+
+	"github.com/jezek/xgb"
+	"github.com/jezek/xgb/xproto"
+)
+
+// Binding — комбинация для действия: запись вида «Ctrl+Alt+P».
+type Binding struct {
+	Action string
+	Accel  string
+}
+
+// grabbed — активный захват одного (keycode, модификаторы).
+type grabbed struct {
+	action  string
+	keycode xproto.Keycode
+	mods    uint16
+	locks   []uint16 // варианты с Lock/NumLock, снятые тем же Ungrab
+}
+
+// Модификаторы X11 (те же биты, что в type_linux.go GOUI).
+const (
+	shiftMask = 1 << 0
+	lockMask  = 1 << 1
+	ctrlMask  = 1 << 2
+	altMask   = 1 << 3
+	mod2Mask  = 1 << 4 // NumLock
+	superMask = 1 << 6
+)
+
+// Manager захватывает комбинации на корневом окне X-сервера.
+type Manager struct {
+	mu       sync.Mutex
+	conn     *xgb.Conn
+	root     xproto.Window
+	keymap   map[xproto.Keysym]xproto.Keycode // keysym → keycode текущей раскладки
+	onAction func(action string)
+	grabs    []grabbed
+}
+
+// ErrNoDisplay — X-дисплей недоступен.
+var ErrNoDisplay = errors.New("нет X-дисплея")
+
+// New открывает собственное X-соединение и запускает приём нажатий.
+// onAction вызывается из горутины приёма.
+func New(onAction func(action string)) (*Manager, error) {
+	conn, err := xgb.NewConn()
+	if err != nil {
+		return nil, ErrNoDisplay
+	}
+	setup := xproto.Setup(conn)
+	m := &Manager{
+		conn:     conn,
+		root:     setup.DefaultScreen(conn).Root,
+		onAction: onAction,
+	}
+	// Нажатия пассивных захватов приходят на корневое окно — подписываемся.
+	m.mu.Lock()
+	if cookie := xproto.ChangeWindowAttributesChecked(conn, m.root, uint32(xproto.EventMaskKeyPress), []uint32{uint32(xproto.EventMaskKeyPress)}); cookie.Check() != nil {
+		m.mu.Unlock()
+		conn.Close()
+		return nil, ErrNoDisplay
+	}
+	m.refreshKeymap()
+	m.mu.Unlock()
+	go func() {
+		for {
+			ev, err := conn.WaitForEvent()
+			if err != nil || ev == nil {
+				return // соединение закрыто
+			}
+			if key, ok := ev.(xproto.KeyPressEvent); ok {
+				m.dispatch(key.Detail, key.State)
+			}
+		}
+	}()
+	return m, nil
+}
+
+// Close снимает все захваты и закрывает X-соединение.
+func (m *Manager) Close() {
+	m.mu.Lock()
+	grabs := m.grabs
+	m.grabs = nil
+	m.mu.Unlock()
+	for _, g := range grabs {
+		xproto.UngrabKeyChecked(m.conn, g.keycode, m.root, g.mods)
+		for _, extra := range g.locks {
+			xproto.UngrabKeyChecked(m.conn, g.keycode, m.root, extra)
+		}
+	}
+	m.conn.Close()
+}
+
+// Apply приводит захваты к списку привязок: лишние снимает, новые ставит.
+// Ошибки отдельных захватов (комбинация уже занята другой программой)
+// пропускаются — остальные работают.
+func (m *Manager) Apply(bindings []Binding) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	for _, g := range m.grabs {
+		xproto.UngrabKeyChecked(m.conn, g.keycode, m.root, g.mods)
+		for _, extra := range g.locks {
+			xproto.UngrabKeyChecked(m.conn, g.keycode, m.root, extra)
+		}
+	}
+	m.grabs = nil
+
+	for _, b := range bindings {
+		keycode, mods, err := m.resolveLocked(b.Accel)
+		if err != nil {
+			continue // неизвестная клавиша — привязка пропускается
+		}
+		// Захват и его варианты с замками (без замков, CapsLock, NumLock, оба).
+		var variants []uint16
+		for _, extra := range []uint16{0, lockMask, mod2Mask, lockMask | mod2Mask} {
+			variants = append(variants, mods|extra)
+		}
+		var locks []uint16
+		for _, v := range variants {
+			if err := xproto.GrabKeyChecked(m.conn, true, m.root, v, keycode, xproto.GrabModeAsync, xproto.GrabModeAsync).Check(); err == nil {
+				locks = append(locks, v)
+			}
+		}
+		m.grabs = append(m.grabs, grabbed{action: b.Action, keycode: keycode, mods: mods, locks: locks})
+	}
+}
+
+func (m *Manager) dispatch(keycode xproto.Keycode, state uint16) {
+	core := state & uint16(shiftMask|lockMask|ctrlMask|altMask|mod2Mask|superMask)
+	core &^= lockMask | mod2Mask // замки не участвуют в сравнении
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, g := range m.grabs {
+		if g.keycode == keycode && g.mods == core {
+			if m.onAction != nil {
+				m.onAction(g.action)
+			}
+			return
+		}
+	}
+}

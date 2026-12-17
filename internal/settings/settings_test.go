@@ -3,6 +3,7 @@ package settings
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -12,7 +13,8 @@ func TestLoadUpdatePersist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Get() != Default() {
+	// Settings с картой (Hotkeys) не сравниваются оператором ==.
+	if !reflect.DeepEqual(s.Get(), Default()) {
 		t.Errorf("новое хранилище: %+v", s.Get())
 	}
 

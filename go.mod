@@ -9,6 +9,7 @@ require (
 	github.com/golang-gui/goui v0.8.2
 	github.com/gotd/td v0.179.0
 	github.com/hajimehoshi/go-mp3 v0.3.4
+	github.com/jezek/xgb v1.3.1
 	github.com/jfreymuth/oggvorbis v1.0.6
 	github.com/mewkiz/flac v1.0.14
 	github.com/tphakala/go-m4a v0.9.0

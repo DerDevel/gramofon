@@ -461,6 +461,18 @@ func (a *App) dialogContent(d dialog) []ui.View {
 		return padded(ui.Label(text).Style(stMenuTitle), geometry.Insets{Left: 12, Top: 6, Bottom: 8})
 	}
 	switch d.Kind {
+	case "capture":
+		// Окно захвата: следующее сочетание клавиш становится глобальной
+		// комбинацией действия, открытого из настроек. Действие хранится в
+		// приложении, а не в диалоге: у окна своя роль («capture»).
+		zone := a.captureZone(a.hotkeyCapture)
+		return []ui.View{
+			ui.VBox(
+				ui.Label(fitText(tr("Нажмите сочетание клавиш…"), dialogText, 14, 2)).Style(stBodyBold).WrapMode(gui.WrapWordChar),
+				zone,
+				padded(ui.Label(tr("Esc — отмена")).Style(stMuted), geometry.Insets{Left: 12, Bottom: 6}),
+			).Spacing(10).Paddings(geometry.Insets{Left: 12, Right: 12, Top: 8, Bottom: 8}),
+		}
 	case "menu":
 		track := *d.Track
 		likeLabel, likeIcon, likeHint := tr("В избранное"), a.icons.heart, tr("Добавится в раздел «Любимое»")

@@ -77,6 +77,7 @@ func (a *App) showDialog(d dialog) {
 // closeDialog закрывает верхнюю панель. Если открытое меню было вызвано из
 // очереди, «закрыть» возвращает пользователя в очередь, а не на пустой экран.
 func (a *App) closeDialog() {
+	a.hotkeyCapture = "" // окно захвата закрыто — действие больше не ждём
 	if a.menuBack != nil {
 		back := *a.menuBack
 		a.menuBack = nil

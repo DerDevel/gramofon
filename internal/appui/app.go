@@ -33,7 +33,7 @@ import (
 	"gramofon/internal/covers"
 	"gramofon/internal/desktop"
 	"gramofon/internal/domain"
-	"gramofon/internal/globalkeys"
+	"gramofon/internal/hotkeys"
 	"gramofon/internal/library"
 	"gramofon/internal/player"
 	"gramofon/internal/search"
@@ -183,11 +183,11 @@ type App struct {
 	coversPending atomic.Bool // об обложках уже напомнили — повторное напоминание ждёт таймер
 	closed        atomic.Bool // окно закрыто: отложенные напоминания больше не нужны
 
-	pendingUpdate string             // номер свежего релиза, если он новее текущей версии; читает только поток интерфейса
-	indexBusy     ui.State[bool]     // библиотека пополняется выкачкой: точка в шапке
-	listenWatch   *ui.Timer          // раз в 30 секунд докладывает серверу время прослушивания
-	globalKeys    *globalkeys.Handle // сеанс системных комбинаций клавиш; nil — не назначены
-	keysPending   atomic.Bool        // назначение уже идёт: повторные нажатия игнорируются
+	pendingUpdate string           // номер свежего релиза, если он новее текущей версии; читает только поток интерфейса
+	indexBusy     ui.State[bool]   // библиотека пополняется выкачкой: точка в шапке
+	listenWatch   *ui.Timer        // раз в 30 секунд докладывает серверу время прослушивания
+	hotkeys       *hotkeys.Manager // X11-захват глобальных комбинаций; nil — X-дисплей недоступен
+	hotkeyCapture string           // действие, чью комбинацию ждёт окно захвата; "" — окно закрыто
 
 	moreWatch  *ui.Timer // следит за прокруткой страницы со скрытыми строками; nil — следить не за чем
 	hidden     int       // сколько строк списка скрыто на странице hiddenPage
@@ -321,6 +321,15 @@ func Run(opts Options) error {
 	a.covers = covers.New(a.gateway, files)
 	a.player = player.New(fileFetcher{a}, audio.Open, output)
 	defer a.player.Close()
+	// Системные комбинации клавиш: своё X-соединение с XGrabKey; нажатия
+	// приходят из любой программы. Дисплея нет (запуск под чистым Wayland) —
+	// управление остаётся в окне и через медиа-клавиши.
+	if m, err := hotkeys.New(func(action string) { a.post(func() { a.playerCommand(action) }) }); err == nil {
+		a.hotkeys = m
+		defer m.Close()
+	} else {
+		fmt.Fprintln(os.Stderr, "глобальные комбинации недоступны:", err)
+	}
 	a.applySettings(set.Get()) // сохранённые громкость, повтор и перемешивание — с первого кадра; подписка ниже приносит только изменения
 
 	// Системный медиа-виджет — не критичная часть: без шины сеанса просто
@@ -343,8 +352,8 @@ func Run(opts Options) error {
 	if a.stopWatch != nil {
 		a.stopWatch()
 	}
-	if a.globalKeys != nil {
-		a.globalKeys.Close()
+	if a.hotkeys != nil {
+		a.hotkeys.Close()
 	}
 	lib.Flush() // последние изменения медиатеки — на диск
 	return err
@@ -713,9 +722,24 @@ func (a *App) applySettings(s settings.Settings) {
 	a.player.SetRepeat(player.Repeat(s.Repeat))
 	a.player.SetShuffle(s.Shuffle)
 	a.cache.SetLimit(cacheLimit(s))
+	a.applyHotkeyBindings(s.Hotkeys)
 	if s.Theme != a.lastSettings.Theme || s.Accent != a.lastSettings.Accent || s.Lang != a.lastSettings.Lang {
 		a.app.RequestUpdate()
 	}
+}
+
+// applyHotkeyBindings приводит захваты менеджера X11 к настройкам; смена
+// настроек перезахватывает комбинации. Вызов безвреден и на не-X11 системах:
+// менеджер nil — Apply не зовётся.
+func (a *App) applyHotkeyBindings(bindings map[string]string) {
+	if a.hotkeys == nil {
+		return
+	}
+	list := make([]hotkeys.Binding, 0, len(bindings))
+	for action, accel := range bindings {
+		list = append(list, hotkeys.Binding{Action: action, Accel: accel})
+	}
+	go a.hotkeys.Apply(list) // X-обмен в своей горутине: захваты не блокируют интерфейс
 }
 
 // ---- Подключение и вход ---------------------------------------------------

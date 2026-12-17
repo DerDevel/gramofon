@@ -32,18 +32,19 @@ var Presets = []string{"#FA9000", "#FF6B4A", "#34C77B", "#19B8C4", "#3E8BFF", "#
 const migratedAccent = "#FFC91A"
 
 type Settings struct {
-	Theme           Theme   `json:"theme"`
-	Accent          string  `json:"accent"`
-	Volume          float64 `json:"volume"`
-	Repeat          int     `json:"repeat"`
-	Shuffle         bool    `json:"shuffle"`
-	CacheLimitMB    int     `json:"cache_limit_mb"`
-	Lang            string  `json:"lang"`              // "", "ru" или "en"; пусто — как у системы
-	ShelfDrag       bool    `json:"shelf_drag"`        // полки двигаются перетаскиванием, а не колесом
-	ShelfDragInvert bool    `json:"shelf_drag_invert"` // обратное направление: как полоса прокрутки
-	Listening       bool    `json:"listening"`         // играющий трек попадает во вкладку «музыка» профиля
-	APIID           int     `json:"api_id,omitempty"`
-	APIHash         string  `json:"api_hash,omitempty"`
+	Theme           Theme             `json:"theme"`
+	Accent          string            `json:"accent"`
+	Volume          float64           `json:"volume"`
+	Repeat          int               `json:"repeat"`
+	Shuffle         bool              `json:"shuffle"`
+	CacheLimitMB    int               `json:"cache_limit_mb"`
+	Lang            string            `json:"lang"`              // "", "ru" или "en"; пусто — как у системы
+	ShelfDrag       bool              `json:"shelf_drag"`        // полки двигаются перетаскиванием, а не колесом
+	ShelfDragInvert bool              `json:"shelf_drag_invert"` // обратное направление: как полоса прокрутки
+	Listening       bool              `json:"listening"`         // играющий трек попадает во вкладку «музыка» профиля
+	Hotkeys         map[string]string `json:"hotkeys,omitempty"` // действие → комбинация («Ctrl+Alt+P»)
+	APIID           int               `json:"api_id,omitempty"`
+	APIHash         string            `json:"api_hash,omitempty"`
 }
 
 func Default() Settings {
