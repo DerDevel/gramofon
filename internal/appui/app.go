@@ -187,6 +187,7 @@ type App struct {
 	indexBusy     ui.State[bool]     // библиотека пополняется выкачкой: точка в шапке
 	listenWatch   *ui.Timer          // раз в 30 секунд докладывает серверу время прослушивания
 	globalKeys    *globalkeys.Handle // сеанс системных комбинаций клавиш; nil — не назначены
+	keysPending   atomic.Bool        // назначение уже идёт: повторные нажатия игнорируются
 
 	moreWatch  *ui.Timer // следит за прокруткой страницы со скрытыми строками; nil — следить не за чем
 	hidden     int       // сколько строк списка скрыто на странице hiddenPage

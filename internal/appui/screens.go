@@ -432,11 +432,15 @@ func (a *App) setListening(v bool) {
 // клавиш плеера. Комбинации действуют во всей системе; нажатия приходят
 // сигналом и управляют плеером напрямую.
 func (a *App) assignGlobalKeys() {
-	if a.globalKeys != nil { // сеанс уже жив — открыть назначение заново нельзя, но клавиши уже работают
+	if a.globalKeys != nil { // сеанс уже жив — клавиши работают
 		a.showToast(tr("Комбинации уже назначены — проверьте их в системных настройках клавиатуры"))
 		return
 	}
+	if !a.keysPending.CompareAndSwap(false, true) {
+		return // назначение уже идёт: диалог среды ждёт пользователя
+	}
 	go func() {
+		defer a.keysPending.Store(false)
 		handle, err := globalkeys.Acquire([]globalkeys.Shortcut{
 			{ID: "play-pause", Title: tr("Пауза / играть")},
 			{ID: "next", Title: tr("Следующий трек")},

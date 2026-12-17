@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -64,26 +65,42 @@ type response struct {
 func Acquire(shortcuts []Shortcut, activated func(id string)) (*Handle, error) {
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
+		fmt.Fprintln(os.Stderr, "глобальные клавиши: нет шины сеанса:", err)
 		return nil, ErrUnsupported
 	}
 	h := &Handle{closed: make(chan struct{})}
 	obj := conn.Object(portalService, portalObject)
 
-	// Имя нашего соединения участвует в пути объекта запроса.
+	// Имя нашего соединения участвует в пути объекта запроса: в путях D-Bus
+	// двоеточия уникального имени заменяются подчёркиваниями (":1.372" →
+	// «1_372») — ровно так портал строит путь сигнала Response.
 	names := conn.Names()
 	if len(names) == 0 {
 		conn.Close()
 		return nil, ErrUnsupported
 	}
-	sender := strings.TrimPrefix(names[0], ":")
+	sender := strings.ReplaceAll(strings.TrimPrefix(names[0], ":"), ".", "_")
 	if sender == "" {
 		conn.Close()
 		return nil, ErrUnsupported
 	}
+	fmt.Fprintln(os.Stderr, "глобальные клавиши: шину открыли, sender", sender)
 	token := fmt.Sprintf("gramofon%d", time.Now().UnixNano()%1e9)
 	requestPath := func(handleToken string) dbus.ObjectPath {
 		return dbus.ObjectPath(fmt.Sprintf("/org/freedesktop/portal/desktop/request/%s/%s", sender, handleToken))
 	}
+
+	// Подписки: ответы запросов и нажатия комбинаций. Без match-правил D-Bus
+	// не доставляет сигналы вовсе.
+	ctxMatch, cancelMatch := context.WithTimeout(context.Background(), 30*time.Second)
+	for _, iface := range []string{requestIface, portalIface} {
+		if err := conn.AddMatchSignalContext(ctxMatch, dbus.WithMatchInterface(iface)); err != nil {
+			cancelMatch()
+			conn.Close()
+			return nil, err
+		}
+	}
+	cancelMatch()
 
 	// Все сигналы соединения читает один цикл: ответы запросов развозит по
 	// ожидающим, нажатия комбинаций отдаёт приложению.
@@ -103,6 +120,7 @@ func Acquire(shortcuts []Shortcut, activated func(id string)) (*Handle, error) {
 				}
 				switch {
 				case sig.Name == requestIface+".Response":
+					fmt.Fprintln(os.Stderr, "глобальные клавиши: ответ запроса", sig.Path, sig.Body)
 					var res response
 					if len(sig.Body) >= 2 {
 						res.code, _ = sig.Body[0].(uint32)
@@ -116,6 +134,8 @@ func Acquire(shortcuts []Shortcut, activated func(id string)) (*Handle, error) {
 					mu.Unlock()
 					if ok {
 						wait <- res
+					} else {
+						fmt.Fprintln(os.Stderr, "глобальные клавиши: ответ без ожидания", sig.Path)
 					}
 				case sig.Name == portalIface+".Activated" && len(sig.Body) >= 2:
 					if id, ok := sig.Body[1].(string); ok {
@@ -127,39 +147,50 @@ func Acquire(shortcuts []Shortcut, activated func(id string)) (*Handle, error) {
 	}()
 	h.stop = func() { conn.Close() }
 
-	// waitResponse ждёт ответ конкретного запроса по его пути.
-	waitResponse := func(ctx context.Context, path dbus.ObjectPath) (response, error) {
+	// expect регистрирует ожидание ответа запроса ДО его отправки: ответ
+	// портала приходит мгновенно, и подписка после вызова опаздывает.
+	expect := func(path dbus.ObjectPath) <-chan response {
 		wait := make(chan response, 1)
 		mu.Lock()
 		waiters[path] = wait
 		mu.Unlock()
+		return wait
+	}
+	// take дожидается ответа из зарегистрированного канала не дольше timeout.
+	take := func(wait <-chan response, timeout time.Duration) (response, error) {
 		select {
 		case res := <-wait:
 			return res, nil
-		case <-ctx.Done():
-			mu.Lock()
-			delete(waiters, path)
-			mu.Unlock()
-			return response{}, ctx.Err()
+		case <-time.After(timeout):
+			return response{}, errors.New("портал не ответил на запрос")
 		}
 	}
 
 	// CreateSession: сеанс комбинаций; ручка сеанса приходит в ответе.
-	ctx, cancel := context.WithTimeout(context.Background(), grantTimeout)
-	defer cancel()
+	// Опций две: session_handle_token называет объект СЕАНСА, handle_token —
+	// объект ЗАПРОСА; без первой портала падает на ассерте (session->token
+	// != NULL) — это уже роняло xdg-desktop-portal-gnome целиком.
 	sessionToken := token + "session"
-	call := obj.CallWithContext(ctx, portalIface+".CreateSession", 0,
-		map[string]dbus.Variant{"handle_token": dbus.MakeVariant(sessionToken)})
-	if call.Err != nil {
-		conn.Close()
-		return nil, ErrUnsupported
-	}
-	res, err := waitResponse(ctx, requestPath(sessionToken))
+	sessionWait := expect(requestPath(token))
+	// Method reply может не прийти (бэкенд споткнулся — например, из-за
+	// неверной идентификации приложения, когда плеер запущен не из меню):
+	// результаты сеанса всё равно приходят сигналом Response, поэтому сам
+	// вызов ограничен двумя секундами и его исход не важен.
+	callCtx, cancelCall := context.WithTimeout(context.Background(), 2*time.Second)
+	_ = obj.CallWithContext(callCtx, portalIface+".CreateSession", 0,
+		map[string]dbus.Variant{
+			"session_handle_token": dbus.MakeVariant(sessionToken),
+			"handle_token":         dbus.MakeVariant(token),
+		})
+	cancelCall()
+	res, err := take(sessionWait, 5*time.Second)
 	if err != nil {
+		fmt.Fprintln(os.Stderr, "глобальные клавиши: ответ сеанса:", err)
 		conn.Close()
 		return nil, err
 	}
-	if err != nil || res.code != 0 {
+	if res.code != 0 {
+		fmt.Fprintln(os.Stderr, "глобальные клавиши: пользователь отказался, код", res.code)
 		conn.Close()
 		return nil, ErrUnsupported
 	}
@@ -176,6 +207,7 @@ func Acquire(shortcuts []Shortcut, activated func(id string)) (*Handle, error) {
 
 	// BindShortcuts: среда показывает диалог назначения выбранных клавиш.
 	bindToken := token + "bind"
+	bindWait := expect(requestPath(bindToken))
 	units := make([]binding, 0, len(shortcuts))
 	for _, s := range shortcuts {
 		units = append(units, binding{
@@ -186,12 +218,11 @@ func Acquire(shortcuts []Shortcut, activated func(id string)) (*Handle, error) {
 			},
 		})
 	}
-	call = obj.CallWithContext(ctx, portalIface+".BindShortcuts", 0, session, units, "", map[string]dbus.Variant{"handle_token": dbus.MakeVariant(bindToken)})
-	if call.Err != nil {
-		conn.Close()
-		return nil, ErrUnsupported
-	}
-	if res, err := waitResponse(ctx, requestPath(bindToken)); err != nil || res.code != 0 {
+	bindCtx, cancelBind := context.WithTimeout(context.Background(), 2*time.Second)
+	_ = obj.CallWithContext(bindCtx, portalIface+".BindShortcuts", 0, session, units, "", map[string]dbus.Variant{"handle_token": dbus.MakeVariant(bindToken)})
+	cancelBind()
+	res, err = take(bindWait, grantTimeout)
+	if err != nil || res.code != 0 {
 		conn.Close()
 		return nil, ErrUnsupported
 	}
