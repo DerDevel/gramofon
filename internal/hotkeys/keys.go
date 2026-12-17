@@ -2,6 +2,7 @@ package hotkeys
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/jezek/xgb/xproto"
@@ -38,8 +39,10 @@ func (m *Manager) resolveLocked(accel string) (xproto.Keycode, uint16, error) {
 			name = part
 		}
 	}
-	if name == "" || mods&(ctrlMask|altMask|superMask) == 0 {
-		return 0, 0, fmt.Errorf("нужны Ctrl, Alt или Super: %s", accel)
+	// Без модификаторов годится только спец-клавиша: буква или цифра без
+	// Ctrl/Alt/Super перекрыла бы обычный набор текста во всех программах.
+	if name == "" || (mods&(ctrlMask|altMask|superMask) == 0 && !SpecialAlone(name)) {
+		return 0, 0, fmt.Errorf("нужны Ctrl, Alt, Super или спец-клавиша: %s", accel)
 	}
 	keysym, err := keysymOf(name)
 	if err != nil {
@@ -52,8 +55,27 @@ func (m *Manager) resolveLocked(accel string) (xproto.Keycode, uint16, error) {
 	return keycode, mods, nil
 }
 
+// SpecialAlone — клавиша, которую можно захватывать без модификаторов: она
+// ничего не печатает, поэтому обычный набор текста не перекроет. F-клавиши,
+// Pause, Print, навигация и медиа-клавиши.
+func SpecialAlone(name string) bool {
+	if len(name) >= 2 && name[0] == 'F' {
+		if n, err := strconv.Atoi(name[1:]); err == nil && 1 <= n && n <= 24 {
+			return true
+		}
+	}
+	switch name {
+	case "Pause", "ScrollLock", "Print", "Insert", "Delete",
+		"Home", "End", "PageUp", "PageDown", "Left", "Up", "Right", "Down",
+		"VolumeDown", "VolumeUp", "AudioMute",
+		"AudioPlay", "AudioStop", "AudioPrev", "AudioNext", "AudioPause":
+		return true
+	}
+	return false
+}
+
 // keysymOf — keysym клавиши по её записи: буквы и цифры — их коды,
-// F1–F12 и знаки — фиксированные keysyms X11.
+// F1–F24 и знаки — фиксированные keysyms X11.
 func keysymOf(name string) (uint32, error) {
 	if len(name) == 1 {
 		c := name[0]
@@ -66,15 +88,17 @@ func keysymOf(name string) (uint32, error) {
 			return uint32(c), nil
 		}
 	}
-	if len(name) == 2 && (name[0] == 'F' || name[0] == 'f') {
+	if len(name) >= 2 && (name[0] == 'F' || name[0] == 'f') {
 		var n int
+		ok := true
 		for _, c := range name[1:] {
 			if c < '0' || c > '9' {
-				return 0, fmt.Errorf("неизвестная клавиша %s", name)
+				ok = false
+				break
 			}
 			n = n*10 + int(c-'0')
 		}
-		if n >= 1 && n <= 12 {
+		if ok && 1 <= n && n <= 24 {
 			return 0xffbe + uint32(n) - 1, nil // XK_F1 = 0xffbe
 		}
 	}
@@ -91,6 +115,30 @@ func keysymOf(name string) (uint32, error) {
 		"/":     0x2f, // XK_slash
 		"`":     0x60, // XK_grave
 		"Space": 0x20, // XK_space
+		// Спец-клавиши без модификаторов ([[SpecialAlone]]).
+		"Pause":      0xff13, // XK_Pause
+		"ScrollLock": 0xff14, // XK_Scroll_Lock
+		"Delete":     0xffff, // XK_Delete
+		"Home":       0xff50, // XK_Home
+		"Left":       0xff51, // XK_Left
+		"Up":         0xff52, // XK_Up
+		"Right":      0xff53, // XK_Right
+		"Down":       0xff54, // XK_Down
+		"PageUp":     0xff55, // XK_Page_Up
+		"PageDown":   0xff56, // XK_Page_Down
+		"End":        0xff57, // XK_End
+		"Print":      0xff61, // XK_Print
+		"Insert":     0xff63, // XK_Insert
+		// Медиа-клавиши. В окне захвата их не поймать — GOUI отдаёт их как
+		// Unknown без кода; привязку можно вписать в settings.json руками.
+		"VolumeDown": 0x1008ff11, // XF86XK_AudioLowerVolume
+		"AudioMute":  0x1008ff12, // XF86XK_AudioMute
+		"VolumeUp":   0x1008ff13, // XF86XK_AudioRaiseVolume
+		"AudioPlay":  0x1008ff14, // XF86XK_AudioPlay
+		"AudioStop":  0x1008ff15, // XF86XK_AudioStop
+		"AudioPrev":  0x1008ff16, // XF86XK_AudioPrev
+		"AudioNext":  0x1008ff17, // XF86XK_AudioNext
+		"AudioPause": 0x1008ff31, // XF86XK_AudioPause
 	}
 	if v, ok := keysyms[name]; ok {
 		return v, nil

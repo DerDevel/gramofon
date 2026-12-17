@@ -138,6 +138,24 @@ func (m *Manager) Apply(bindings []Binding) {
 	}
 }
 
+// TestGrab пробует захватить комбинацию и сразу снимает захват: проверка
+// «не держит ли её другая программа» перед сохранением привязки (GNOME, к
+// примеру, держит свои комбинации на корневом окне). Ошибка — и запись,
+// и разбора комбинации.
+func (m *Manager) TestGrab(accel string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	keycode, mods, err := m.resolveLocked(accel)
+	if err != nil {
+		return err
+	}
+	if err := xproto.GrabKeyChecked(m.conn, true, m.root, mods, keycode, xproto.GrabModeAsync, xproto.GrabModeAsync).Check(); err != nil {
+		return err
+	}
+	xproto.UngrabKeyChecked(m.conn, keycode, m.root, mods)
+	return nil
+}
+
 func (m *Manager) dispatch(keycode xproto.Keycode, state uint16) {
 	core := state & uint16(shiftMask|lockMask|ctrlMask|altMask|mod2Mask|superMask)
 	core &^= lockMask | mod2Mask // замки не участвуют в сравнении

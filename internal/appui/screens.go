@@ -454,8 +454,24 @@ func (a *App) promptHotkey(action string) {
 }
 
 // applyHotkey сохраняет захваченную комбинацию; менеджер X11 перезахватит её
-// по смене настроек.
-func (a *App) applyHotkey(action, accel string) {
+// по смене настроек. Отказ — если комбинация уже назначена другому действию
+// (сработала бы только одна из двух) или уже держится другой программой:
+// сообщение, окно захвата остаётся открытым, привязка не меняется.
+func (a *App) applyHotkey(action, accel string) bool {
+	if accel != "" {
+		for other, taken := range a.settings.Get().Hotkeys {
+			if other != action && taken == accel {
+				a.showToast(tr("Эта комбинация уже назначена другому действию"))
+				return false
+			}
+		}
+		if a.hotkeys != nil {
+			if err := a.hotkeys.TestGrab(accel); err != nil {
+				a.showToast(tr("Комбинация уже занята другой программой"))
+				return false
+			}
+		}
+	}
 	a.settings.Update(func(s *settings.Settings) {
 		if s.Hotkeys == nil {
 			s.Hotkeys = map[string]string{}
@@ -466,6 +482,7 @@ func (a *App) applyHotkey(action, accel string) {
 		}
 		s.Hotkeys[action] = accel
 	})
+	return true
 }
 
 // playerCommand выполняет команду по идентификатору глобальной комбинации.

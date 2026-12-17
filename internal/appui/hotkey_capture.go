@@ -3,6 +3,8 @@ package appui
 import (
 	"strings"
 
+	"gramofon/internal/hotkeys"
+
 	"github.com/golang-gui/goui/core/geometry"
 	"github.com/golang-gui/goui/gui"
 	"github.com/golang-gui/goui/layout"
@@ -15,7 +17,10 @@ const hotkeyCaptureID = "hotkey-capture"
 // hotkeyCapture — зона захвата в окне назначения: следующее нажатое
 // сочетание клавиш становится глобальной комбинацией действия, открытого
 // из настроек. Esc — отмена; сочетание без Ctrl/Alt/Super не годится
-// (перекрывало бы обычный набор текста).
+// (перекрывало бы обычный набор текста), а спец-клавиша без модификаторов —
+// годится: F-клавиши, Pause, стрелки ничего не печатают. Если комбинацию
+// уже держит другая программа, сохранение отклоняется с сообщением, и окно
+// остаётся открытым.
 type hotkeyCapture struct {
 	ui.ViewBase[hotkeyCapture]
 	app    *App
@@ -34,7 +39,7 @@ func (v *hotkeyCapture) Mount(ui.BuildContext) gui.Widget {
 	box.SetFocusable(true)
 	box.SetMinSize(geometry.Size{Width: 420, Height: 72})
 	box.SetMaxSize(geometry.Size{Width: 420, Height: 72})
-	hint := gui.NewLabel(tr("Нажмите сочетание клавиш…"))
+	hint := gui.NewLabel(tr("Например Ctrl+P, Shift+F7 или просто F9"))
 	hint.SetWrapMode(gui.WrapWordChar)
 	box.AddChild(hint)
 	key := gui.NewKeyEventController()
@@ -56,16 +61,19 @@ func (v *hotkeyCapture) key(ev events.KeyEvent) {
 	}
 	accel, ok := accelOf(ev)
 	if !ok {
-		return // клавиша без Ctrl/Alt/Super — ждём сочетание с модификатором
+		return // не годится: ждём сочетание с модификатором или спец-клавишу
 	}
 	v.app.post(func() {
-		v.app.applyHotkey(v.action, accel)
+		if !v.app.applyHotkey(v.action, accel) {
+			return // занято другой программой — окно остаётся открытым
+		}
 		v.app.closeDialog()
 	})
 }
 
 // accelOf собирает запись сочетания («Ctrl+Alt+P») из нажатия; сочетание
-// без Ctrl/Alt/Super не считается.
+// без Ctrl/Alt/Super принимается только для спец-клавиш — буква или цифра
+// без модификаторов перекрыла бы набор текста.
 func accelOf(ev events.KeyEvent) (string, bool) {
 	var parts []string
 	if ev.Modifiers&events.ModifierControl != 0 {
@@ -81,7 +89,7 @@ func accelOf(ev events.KeyEvent) (string, bool) {
 		parts = append(parts, "Super")
 	}
 	name := keyName(ev.Key)
-	if name == "" || len(parts) == 0 {
+	if name == "" || (len(parts) == 0 && !hotkeys.SpecialAlone(name)) {
 		return "", false
 	}
 	return strings.Join(append(parts, name), "+"), true
@@ -186,6 +194,56 @@ func keyName(key events.Key) string {
 		return "F11"
 	case events.KeyF12:
 		return "F12"
+	case events.KeyF13:
+		return "F13"
+	case events.KeyF14:
+		return "F14"
+	case events.KeyF15:
+		return "F15"
+	case events.KeyF16:
+		return "F16"
+	case events.KeyF17:
+		return "F17"
+	case events.KeyF18:
+		return "F18"
+	case events.KeyF19:
+		return "F19"
+	case events.KeyF20:
+		return "F20"
+	case events.KeyF21:
+		return "F21"
+	case events.KeyF22:
+		return "F22"
+	case events.KeyF23:
+		return "F23"
+	case events.KeyF24:
+		return "F24"
+	case events.KeyPause:
+		return "Pause"
+	case events.KeyPrintScreen:
+		return "Print"
+	case events.KeyScrollLock:
+		return "ScrollLock"
+	case events.KeyInsert:
+		return "Insert"
+	case events.KeyDelete:
+		return "Delete"
+	case events.KeyHome:
+		return "Home"
+	case events.KeyEnd:
+		return "End"
+	case events.KeyPageUp:
+		return "PageUp"
+	case events.KeyPageDown:
+		return "PageDown"
+	case events.KeyArrowLeft:
+		return "Left"
+	case events.KeyArrowUp:
+		return "Up"
+	case events.KeyArrowRight:
+		return "Right"
+	case events.KeyArrowDown:
+		return "Down"
 	case events.KeyMinus:
 		return "-"
 	case events.KeyEqual:
