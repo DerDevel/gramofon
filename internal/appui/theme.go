@@ -23,23 +23,26 @@ type Theme struct {
 	Hover      color.NRGBA
 	Press      color.NRGBA
 	Text       color.NRGBA // чернила: заголовки и чёрные пилюли
+	Charcoal   color.NRGBA // graphite: тело текста и нейтральные сообщения
 	Muted      color.NRGBA // slate: второстепенный текст, бровки
+	Soft       color.NRGBA // soft: заливка карточек-сообщений
 	Line       color.NRGBA // hairline: линии списков и карточек
 	AccentSoft color.NRGBA // пастельный оттенок акцента
 	Live       color.NRGBA // «прямо сейчас»: играющий трек — единственный красный
 }
 
-// Нейтральные тона — из DESIGN.md: светлая — газетный лист, тёмная —
-// corporate network; акцент и красный «прямо сейчас» в них зашиты.
+// Нейтральные тона — из DESIGN.md: светлая — газетный лист (charcoal #333333
+// для тела текста), тёмная — corporate network; акцент и красный «прямо
+// сейчас» в них зашиты.
 var lightPalette = Theme{
 	BG: rgb(0xFFFFFF), Panel: rgb(0xFFFFFF), Panel2: rgb(0xF0F0F0),
-	Hover: rgb(0xEAEAEA), Press: rgb(0xDEDEDE), Text: rgb(0x000000), Muted: rgb(0x595959), Line: rgb(0xD8D8D8),
+	Hover: rgb(0xEAEAEA), Press: rgb(0xDEDEDE), Text: rgb(0x000000), Charcoal: rgb(0x333333), Muted: rgb(0x595959), Soft: rgb(0xF0F0F0), Line: rgb(0xD8D8D8),
 	Live: rgb(0xC31833),
 }
 
 var darkPalette = Theme{
 	BG: rgb(0x181818), Panel: rgb(0x181818), Panel2: rgb(0x202020),
-	Hover: rgb(0x282828), Press: rgb(0x323232), Text: rgb(0xECECEC), Muted: rgb(0x9C9C9C), Line: rgb(0x363636),
+	Hover: rgb(0x282828), Press: rgb(0x323232), Text: rgb(0xECECEC), Charcoal: rgb(0xDDDDDD), Muted: rgb(0x9C9C9C), Soft: rgb(0x282828), Line: rgb(0x363636),
 	Live: rgb(0xE85D6E),
 }
 
@@ -179,7 +182,7 @@ const (
 	stRow        = "tp-row"
 	stRowCurrent = "tp-row-current"
 	stLiveDot    = "tp-live-dot"   // красная точка у играющего трека
-	stBusyDot    = "tp-busy-dot"   // акцентная точка: библиотека пополняется
+	stTabMarker  = "tp-tab-marker" // невидимый слот маркера вкладки
 	stAccentBar  = "tp-accent-bar" // оранжевая плашка бровки
 	stPlayer     = "tp-player"
 	stDialog     = "tp-dialog" // модальная панель — единственная с тенью
@@ -215,7 +218,7 @@ var radii = map[string]float32{
 	stIconButton: 20, stChip: 16, stChipOn: 16, stTab: 10, stInput: 22,
 	stButton: 18, stPlay: 25, stGhost: 18, stDanger: 18, stCard: 10, stRow: 6, stRailItem: 6, stPlayer: 0,
 	stShelfCard: 10, stSelectCard: 10, stPageTile: 10, stCircle: 64, stErrorBox: 4, stQR: 10, stStep: 10, stAvatar: 64,
-	stMenuItem: 4, stLiveDot: 4, stBusyDot: 4, stAccentBar: 2,
+	stMenuItem: 4, stLiveDot: 4, stAccentBar: 2,
 }
 
 // iconSize — размер всех служебных значков: управления, строк, колонки,
@@ -299,7 +302,7 @@ func styleRules(t Theme, family string, swatches []string) []style.Rule {
 		text(stToastText, t.BG, 14, 400),
 		text(stRailText, t.Muted, railTextSize, 400),
 		text(stRailTextActive, t.Text, railTextSize, 700),
-		text(stRailLabel, t.Muted, 11, 700),
+		text(stRailLabel, t.Muted, 14, 900),
 		text(stMenuTitle, t.Text, 18, 700),
 		text(stTabText, t.Muted, 14, 400),
 		text(stTabTextActive, t.Text, 14, 700),
@@ -369,7 +372,7 @@ func styleRules(t Theme, family string, swatches []string) []style.Rule {
 		style.Name(stTab).State(style.Hovered).BackgroundColor(t.Hover).BorderWidth(0),
 		style.Name(stTabActive).BackgroundColor(color.Transparent).BorderWidth(0).Radius(radii[stTab]),
 		style.Name(stAccentBar).BackgroundColor(t.Accent).BorderWidth(0).Radius(radii[stAccentBar]),
-		style.Name(stBusyDot).BackgroundColor(t.Accent).BorderWidth(0).Radius(radii[stBusyDot]),
+		style.Name(stTabMarker).BackgroundColor(color.Transparent).BorderWidth(0).Radius(2),
 		style.Name(stToast).BackgroundColor(t.Text).BorderWidth(0).Radius(20),
 		style.Name(stSwatchRing).BackgroundColor(t.Text).BorderWidth(0).Radius(18),
 	)
@@ -378,10 +381,12 @@ func styleRules(t Theme, family string, swatches []string) []style.Rule {
 	rules = append(rules, pillHover(stPlay)...)
 
 	rules = append(rules,
-		text(stError, t.Live, 14, 400),
-		style.Name(stErrorBox).BackgroundColor(withAlpha(t.Live, 28)).BorderWidth(0).Radius(radii[stErrorBox]),
-		style.Name(stErrorIcon).ForegroundColor(t.Live),
-		text(stDangerText, t.Live, 13, 700),
+		// Ошибка — не «прямо сейчас»: красный в каноне принадлежит только
+		// живому эфиру, поэтому сообщение об ошибке нейтрально-угольное.
+		text(stError, t.Charcoal, 14, 400),
+		style.Name(stErrorBox).BackgroundColor(t.Soft).BorderWidth(0).Radius(radii[stErrorBox]),
+		style.Name(stErrorIcon).ForegroundColor(t.Charcoal),
+		text(stDangerText, t.Charcoal, 14, 900),
 		style.Name(stIcon).ForegroundColor(t.Muted),
 		style.Name(stIconAccent).ForegroundColor(t.Text),
 		style.Name(stIconLive).ForegroundColor(t.Live),

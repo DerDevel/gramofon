@@ -604,6 +604,7 @@ func (a *App) subscribe() {
 				// не важно, это витрина, а не функция.
 				if a.settings.Get().Listening {
 					tr := *s.Track
+					player.Trace("профиль: трансляция «%s»", tr.DisplayTitle())
 					go func() {
 						ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 						defer cancel()

@@ -348,7 +348,7 @@ func button(label string, primary bool, fn func()) ui.View {
 		textStyle, boxStyle = stOnAccent, stButton
 	}
 	return plainButton().Content(ui.Label(label).Style(textStyle)).
-		Style(boxStyle).Paddings(geometry.Insets{Left: 18, Right: 18, Top: 8, Bottom: 8}).MinHeight(40).OnClick(fn)
+		Style(boxStyle).Paddings(geometry.Insets{Left: 17, Right: 17, Top: 6, Bottom: 6}).MinHeight(40).OnClick(fn)
 }
 
 // dropArg превращает действие без аргумента в обработчик отправки поля.

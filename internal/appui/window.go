@@ -90,13 +90,16 @@ func padded(v ui.View, ins geometry.Insets) *ui.BoxView { return ui.HBox(v).Padd
 func (a *App) header(t Theme) ui.View {
 	screen := a.screen.Get()
 	tab := func(id Tab, label string) ui.View {
-		content := ui.View(ui.Label(label).Style(stTabText))
+		// Слот маркера постоянный, подсвечивается только цвет: иначе активная
+		// вкладка выше остальных, и высота шапки прыгает между страницами.
+		marker, textStyle := stTabMarker, stTabText
 		if screen.Tab == id {
-			content = ui.VBox(
-				ui.Label(label).Style(stTabTextActive),
-				ui.HBox().Style(stAccentBar).MinSize(26, 3).MaxSize(26, 3),
-			).MainAlign(layout.MainCenter).Spacing(4)
+			marker, textStyle = stAccentBar, stTabTextActive
 		}
+		content := ui.VBox(
+			ui.Label(label).Style(textStyle),
+			ui.HBox().Style(marker).MinSize(26, 3).MaxSize(26, 3),
+		).MainAlign(layout.MainCenter).Spacing(4)
 		return plainButton().Content(content).Style(stTab).
 			Paddings(geometry.Insets{Left: 16, Right: 16, Top: 8, Bottom: 8}).OnClick(func() { a.openTab(id) })
 	}
@@ -104,17 +107,23 @@ func (a *App) header(t Theme) ui.View {
 	if t.Dark {
 		themeIcon = a.icons.moon
 	}
-	// Точка у имени: библиотека пополняется выкачкой из Telegram.
-	brand := ui.HBox(
-		ui.Image(a.logo).ContentSize(34, 34),
-		ui.Label(brand.AppName).Style(stBrand),
+	// Плашка-бар в углу логотипа (форма бровки): библиотека пополняется
+	// выкачкой из Telegram. Плашка наложена на логотип, а не стоит рядом:
+	// строка бренда не меняет ширину, и высота шапки одинакова на всех
+	// страницах. Дети неизменны — меняется только видимость плашки, иначе
+	// согласование дерева теряет логотип при пересборках шапки.
+	brand := ui.Overlay(
+		ui.HBox(
+			ui.Image(a.logo).ContentSize(34, 34),
+			ui.Label(brand.AppName).Style(stBrand),
+		),
+		ui.OverlayItem(ui.HBox().Style(stAccentBar).
+			Tooltip(tr("Обновляем библиотеку — подборки пополняются")).
+			Visible(a.indexBusy.Peek())).OnPosition(func(available geometry.Size, size geometry.Size, pos *geometry.Point) {
+			pos.X = available.Width - size.Width
+			pos.Y = 0
+		}),
 	)
-	if a.indexBusy.Peek() {
-		brand = brand.Children(
-			ui.HBox().Style(stBusyDot).MinSize(8, 8).MaxSize(8, 8).
-				Tooltip(tr("Обновляем библиотеку — подборки пополняются")),
-		)
-	}
 	return ui.HeaderBar(ui.HBox(
 		brand,
 		ui.HBox(tab(TabHome, tr("Главная")), tab(TabSearch, tr("Поиск")), tab(TabLibrary, tr("Медиатека"))).
@@ -275,7 +284,7 @@ func (a *App) playerBar(t Theme) ui.View {
 		left = ui.HBox(
 			a.cover(*track, 52),
 			ui.VBox(ui.Label(fitText(track.DisplayTitle(), trackText, 14, 1)).Style(stBodyBold).Tooltip(track.DisplayTitle()),
-				ui.Label(fitText(track.DisplayArtist(), trackText, 13, 1)).Style(stSmall).Tooltip(track.DisplayArtist())).
+				ui.Label(fitText(track.DisplayArtist(), trackText, 12, 1)).Style(stSmall).Tooltip(track.DisplayArtist())).
 				Spacing(2).MainWeight(1),
 			a.iconButton(heart, iconSize, 36, heartStyle, tr("В избранное"), func() { a.lib.ToggleLike(*track) }),
 		).Spacing(12).CrossAlign(layout.CrossCenter).MinWidth(300).MaxWidth(300)
@@ -467,7 +476,7 @@ func (a *App) dialogContent(d dialog) []ui.View {
 		return []ui.View{
 			ui.VBox(
 				ui.Label(fitText(track.DisplayTitle(), dialogText, 14, 2)).Style(stBodyBold).WrapMode(gui.WrapWordChar),
-				ui.Label(fitText(track.DisplayArtist(), dialogText, 13, 1)).Style(stSmall),
+				ui.Label(fitText(track.DisplayArtist(), dialogText, 12, 1)).Style(stSmall),
 			).Spacing(2).Paddings(geometry.Insets{Left: 12, Right: 12, Top: 8, Bottom: 8}),
 			action(a.icons.play, tr("Играть"), tr("С этого трека и до конца списка"), func() { a.closeDialog(); a.playAll(one, 0) }),
 			action(a.icons.playNext, tr("Играть дальше"), tr("Сразу после текущего трека"), func() { a.closeDialog(); a.player.PlayNext(one) }),
@@ -543,7 +552,7 @@ func (a *App) dialogContent(d dialog) []ui.View {
 		rows := []ui.View{
 			heading(tr("Добавить каналы")),
 			padded(ui.Label(tr("Музыка канала попадает в поиск и на главную.")).Style(stSmall).
-				WrapMode(gui.WrapWordChar).MainWeight(1), geometry.Insets{Left: 12, Right: 12, Bottom: 10}),
+				WrapMode(gui.WrapWordChar).MainWeight(1), geometry.Insets{Left: 12, Right: 12, Bottom: 12}),
 			ui.HBox(
 				inputField(a.icons.at, tr("@username канала"), &a.sourceQuery, dropArg(a.addSourceByName)).MainWeight(1),
 				button(tr("Добавить"), false, a.addSourceByName),

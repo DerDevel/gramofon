@@ -30,7 +30,7 @@ const (
 	cardWidth, cardHeight = 188, 164                             // карточка выбора: настроение или канал — с запасом на две строки названия
 	tileShelf             = 14                                   // столько карточек умещается на полке
 
-	cardTitleSize, cardTextSize, selectTitleSize, railTextSize = 14, 13, 15, 14
+	cardTitleSize, cardTextSize, selectTitleSize, railTextSize = 14, 12, 14, 14
 	railTextWidth                                              = 162 // ширина названия в строке колонки
 )
 
