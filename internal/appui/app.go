@@ -423,10 +423,7 @@ func (a *App) startIndex() {
 	a.indexRunning = true
 	ctx, index := a.indexCtx, a.index
 	a.gwMu.Unlock()
-	go func() {
-		index.Run(ctx)
-		a.post(func() { a.indexBusy.Set(false) }) // выкачка кончилась: точка гаснет
-	}()
+	go index.Run(ctx)
 	index.SetSources(append([]domain.Source{savedSource}, a.lib.Sources()...))
 	// Индекс мог прочитаться с диска уже готовым — и не измениться, пока не
 	// придут новые посты. Главная должна узнать его сразу, а не с первого изменения.
