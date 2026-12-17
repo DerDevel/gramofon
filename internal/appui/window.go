@@ -2,6 +2,7 @@ package appui
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/golang-gui/goui/core/geometry"
@@ -107,23 +108,19 @@ func (a *App) header(t Theme) ui.View {
 	if t.Dark {
 		themeIcon = a.icons.moon
 	}
-	// Плашка-бар в углу логотипа (форма бровки): библиотека пополняется
-	// выкачкой из Telegram. Плашка наложена на логотип, а не стоит рядом:
-	// строка бренда не меняет ширину, и высота шапки одинакова на всех
-	// страницах. Дети неизменны — меняется только видимость плашки, иначе
-	// согласование дерева теряет логотип при пересборках шапки.
-	brand := ui.Overlay(
+	// Индикатор выкачки — фирменный локап бровки в миниатюре: оранжевый бар
+	// 8×3 и капс-лейбл (label-black). Дети строки неизменны, локап только
+	// прячется: условные дети ломают согласование дерева и теряют логотип.
+	brand := ui.HBox(
+		ui.Image(a.logo).ContentSize(34, 34),
+		ui.Label(brand.AppName).Style(stBrand),
 		ui.HBox(
-			ui.Image(a.logo).ContentSize(34, 34),
-			ui.Label(brand.AppName).Style(stBrand),
-		),
-		ui.OverlayItem(ui.HBox().Style(stAccentBar).
+			ui.HBox().Style(stAccentBar).MinSize(8, 3).MaxSize(8, 3),
+			ui.Label(strings.ToUpper(tr("обновляем библиотеку"))).Style(stRailLabel),
+		).Spacing(8).CrossAlign(layout.CrossCenter).
 			Tooltip(tr("Обновляем библиотеку — подборки пополняются")).
-			Visible(a.indexBusy.Peek())).OnPosition(func(available geometry.Size, size geometry.Size, pos *geometry.Point) {
-			pos.X = available.Width - size.Width
-			pos.Y = 0
-		}),
-	)
+			Visible(a.indexBusy.Peek()),
+	).Spacing(12).CrossAlign(layout.CrossCenter)
 	return ui.HeaderBar(ui.HBox(
 		brand,
 		ui.HBox(tab(TabHome, tr("Главная")), tab(TabSearch, tr("Поиск")), tab(TabLibrary, tr("Медиатека"))).

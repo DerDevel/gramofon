@@ -33,6 +33,7 @@ import (
 	"gramofon/internal/covers"
 	"gramofon/internal/desktop"
 	"gramofon/internal/domain"
+	"gramofon/internal/globalkeys"
 	"gramofon/internal/library"
 	"gramofon/internal/player"
 	"gramofon/internal/search"
@@ -182,9 +183,10 @@ type App struct {
 	coversPending atomic.Bool // об обложках уже напомнили — повторное напоминание ждёт таймер
 	closed        atomic.Bool // окно закрыто: отложенные напоминания больше не нужны
 
-	pendingUpdate string         // номер свежего релиза, если он новее текущей версии; читает только поток интерфейса
-	indexBusy     ui.State[bool] // библиотека пополняется выкачкой: точка в шапке
-	listenWatch   *ui.Timer      // раз в 30 секунд докладывает серверу время прослушивания
+	pendingUpdate string             // номер свежего релиза, если он новее текущей версии; читает только поток интерфейса
+	indexBusy     ui.State[bool]     // библиотека пополняется выкачкой: точка в шапке
+	listenWatch   *ui.Timer          // раз в 30 секунд докладывает серверу время прослушивания
+	globalKeys    *globalkeys.Handle // сеанс системных комбинаций клавиш; nil — не назначены
 
 	moreWatch  *ui.Timer // следит за прокруткой страницы со скрытыми строками; nil — следить не за чем
 	hidden     int       // сколько строк списка скрыто на странице hiddenPage
@@ -339,6 +341,9 @@ func Run(opts Options) error {
 	a.closed.Store(true)
 	if a.stopWatch != nil {
 		a.stopWatch()
+	}
+	if a.globalKeys != nil {
+		a.globalKeys.Close()
 	}
 	lib.Flush() // последние изменения медиатеки — на диск
 	return err
@@ -601,15 +606,23 @@ func (a *App) subscribe() {
 				a.lib.AddRecent(*s.Track)
 				// Трансляция прослушивания: трек попадает во вкладку «музыка»
 				// профиля, серверу докладывают начало прослушивания. Сбой —
-				// не важно, это витрина, а не функция.
+				// не важно, это витрина, а не функция. Шлюз может быть ещё
+				// не подключён (плеер играет и из локальной библиотеки) —
+				// тогда трансляция просто пропускается.
 				if a.settings.Get().Listening {
 					tr := *s.Track
-					player.Trace("профиль: трансляция «%s»", tr.DisplayTitle())
+					if trace {
+						player.Trace("профиль: трансляция «%s»", tr.DisplayTitle())
+					}
 					go func() {
+						gw := a.gateway()
+						if gw == nil {
+							return
+						}
 						ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 						defer cancel()
-						_ = a.gateway().SaveMusic(ctx, tr)
-						_ = a.gateway().ReportListen(ctx, tr, 0)
+						_ = gw.SaveMusic(ctx, tr)
+						_ = gw.ReportListen(ctx, tr, 0)
 					}()
 				}
 			}
@@ -674,11 +687,15 @@ func (a *App) subscribe() {
 		if s.State != player.Playing || s.Track == nil || !a.settings.Get().Listening {
 			return
 		}
+		gw := a.gateway()
+		if gw == nil {
+			return // шлюз ещё не подключился
+		}
 		tr := *s.Track
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer cancel()
-			_ = a.gateway().ReportListen(ctx, tr, 30)
+			_ = gw.ReportListen(ctx, tr, 30)
 		}()
 	})
 }

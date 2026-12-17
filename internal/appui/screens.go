@@ -14,6 +14,7 @@ import (
 	"gramofon/internal/brand"
 	"gramofon/internal/covers"
 	"gramofon/internal/domain"
+	"gramofon/internal/globalkeys"
 	"gramofon/internal/player"
 	"gramofon/internal/settings"
 	"gramofon/internal/tgapi"
@@ -368,6 +369,8 @@ func (a *App) settingsView() ui.View {
 			row(tr("Громкость"), "", volume),
 			row(tr("Повтор"), "", repeatChips),
 			row(tr("Перемешивание"), tr("Следующий трек выбирается случайно."), a.chip(tr("Включено"), s.Shuffle, func() { a.setShuffle(!s.Shuffle) })),
+			row(tr("Глобальные клавиши"), tr("Управляйте плеером из любой программы: среда предложит назначить клавиши паузы/игры и переключения треков."),
+				button(tr("Назначить"), false, a.assignGlobalKeys)),
 		),
 		card(tr("Кэш"),
 			row(tr("Скачанные треки"), tr("Сейчас ")+humanSize(a.cache.Size())+tr(". Самые давно не звучавшие удаляются, когда место кончается."),
@@ -423,6 +426,43 @@ func (a *App) setShelfDragInvert(v bool) {
 // setListening включает трансляцию прослушивания во вкладку «музыка» профиля.
 func (a *App) setListening(v bool) {
 	a.settings.Update(func(s *settings.Settings) { s.Listening = v })
+}
+
+// assignGlobalKeys открывает диалог среды для назначения системных комбинаций
+// клавиш плеера. Комбинации действуют во всей системе; нажатия приходят
+// сигналом и управляют плеером напрямую.
+func (a *App) assignGlobalKeys() {
+	if a.globalKeys != nil { // сеанс уже жив — открыть назначение заново нельзя, но клавиши уже работают
+		a.showToast(tr("Комбинации уже назначены — проверьте их в системных настройках клавиатуры"))
+		return
+	}
+	go func() {
+		handle, err := globalkeys.Acquire([]globalkeys.Shortcut{
+			{ID: "play-pause", Title: tr("Пауза / играть")},
+			{ID: "next", Title: tr("Следующий трек")},
+			{ID: "prev", Title: tr("Предыдущий трек")},
+		}, func(id string) { a.post(func() { a.playerCommand(id) }) })
+		a.post(func() {
+			if err != nil {
+				a.showToast(tr("Среда не поддерживает глобальные комбинации: ") + err.Error())
+				return
+			}
+			a.globalKeys = handle
+			a.showToast(tr("Комбинации назначены — плеером можно управлять из любой программы"))
+		})
+	}()
+}
+
+// playerCommand выполняет команду по идентификатору глобальной комбинации.
+func (a *App) playerCommand(id string) {
+	switch id {
+	case "play-pause":
+		a.player.Toggle()
+	case "next":
+		a.player.Next()
+	case "prev":
+		a.player.Prev()
+	}
 }
 
 func (a *App) setAccent(hex string) {
