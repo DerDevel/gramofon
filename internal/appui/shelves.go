@@ -98,13 +98,21 @@ func summarize(x *search.Index) homeIndex {
 
 // ---- Карточки и плитки -----------------------------------------------------
 
-// trackCards — карточки треков для полки. Клик играет весь ряд с этого трека.
+// trackCards — карточки треков для полки. На полке видны первые limit, но
+// клик играет ВЕСЬ ряд с этого трека — очередь совпадает с разделом целиком,
+// а не с видимой полкой (для разделов, собираемых лениво, — через play).
 func (a *App) trackCards(tracks []domain.Track, limit int) []ui.View {
-	tracks = tracks[:min(len(tracks), limit)]
-	cards := make([]ui.View, len(tracks))
-	for i, t := range tracks {
+	return a.trackCardsPlay(tracks, limit, func(i int) { a.playAll(tracks, i) })
+}
+
+// trackCardsPlay — то же, но очередь на клик собирает play (номер карточки
+// в показанном ряду совпадает с её позицией в разделе).
+func (a *App) trackCardsPlay(tracks []domain.Track, limit int, play func(i int)) []ui.View {
+	visible := tracks[:min(len(tracks), limit)]
+	cards := make([]ui.View, len(visible))
+	for i, t := range visible {
 		i := i
-		cards[i] = a.coverCard(t, t.DisplayTitle(), t.DisplayArtist(), func() { a.playAll(tracks, i) })
+		cards[i] = a.coverCard(t, t.DisplayTitle(), t.DisplayArtist(), func() { play(i) })
 	}
 	return cards
 }

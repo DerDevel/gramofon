@@ -104,9 +104,19 @@ func (a *App) header(t Theme) ui.View {
 	if t.Dark {
 		themeIcon = a.icons.moon
 	}
-	return ui.HeaderBar(ui.HBox(
+	// Точка у имени: библиотека пополняется выкачкой из Telegram.
+	brand := ui.HBox(
 		ui.Image(a.logo).ContentSize(34, 34),
 		ui.Label(brand.AppName).Style(stBrand),
+	)
+	if a.indexBusy.Peek() {
+		brand = brand.Children(
+			ui.HBox().Style(stBusyDot).MinSize(8, 8).MaxSize(8, 8).
+				Tooltip(tr("Обновляем библиотеку — подборки пополняются")),
+		)
+	}
+	return ui.HeaderBar(ui.HBox(
+		brand,
 		ui.HBox(tab(TabHome, tr("Главная")), tab(TabSearch, tr("Поиск")), tab(TabLibrary, tr("Медиатека"))).
 			Spacing(4).MainAlign(layout.MainCenter).CrossAlign(layout.CrossCenter).Style(stTabs).Paddings(in(4)),
 		ui.HBox().MainWeight(1),

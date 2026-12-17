@@ -182,7 +182,9 @@ type App struct {
 	coversPending atomic.Bool // об обложках уже напомнили — повторное напоминание ждёт таймер
 	closed        atomic.Bool // окно закрыто: отложенные напоминания больше не нужны
 
-	pendingUpdate string // номер свежего релиза, если он новее текущей версии; читает только поток интерфейса
+	pendingUpdate string         // номер свежего релиза, если он новее текущей версии; читает только поток интерфейса
+	indexBusy     ui.State[bool] // библиотека пополняется выкачкой: точка в шапке
+	listenWatch   *ui.Timer      // раз в 30 секунд докладывает серверу время прослушивания
 
 	moreWatch  *ui.Timer // следит за прокруткой страницы со скрытыми строками; nil — следить не за чем
 	hidden     int       // сколько строк списка скрыто на странице hiddenPage
@@ -383,6 +385,7 @@ func (a *App) setGateway(gw tgapi.Gateway) {
 		a.avatar = nil
 		a.avatarRev.Set(a.avatarRev.Peek() + 1)
 		a.homeData.Set(homeIndex{})
+		a.indexBusy.Set(false)
 	})
 }
 
@@ -392,11 +395,13 @@ func (a *App) setGateway(gw tgapi.Gateway) {
 func (a *App) indexChanged() {
 	index := a.atIndex()
 	data := summarize(index)
+	busy := index.Fetching()
 	a.post(func() {
 		if a.atIndex() != index {
 			return // шлюз сменился, данные устарели
 		}
 		a.homeData.Set(data)
+		a.indexBusy.Set(busy) // точка в шапке: библиотека пополняется
 		a.reindexSearch()
 	})
 }
@@ -413,7 +418,10 @@ func (a *App) startIndex() {
 	a.indexRunning = true
 	ctx, index := a.indexCtx, a.index
 	a.gwMu.Unlock()
-	go index.Run(ctx)
+	go func() {
+		index.Run(ctx)
+		a.post(func() { a.indexBusy.Set(false) }) // выкачка кончилась: точка гаснет
+	}()
 	index.SetSources(append([]domain.Source{savedSource}, a.lib.Sources()...))
 	// Индекс мог прочитаться с диска уже готовым — и не измениться, пока не
 	// придут новые посты. Главная должна узнать его сразу, а не с первого изменения.
@@ -591,6 +599,18 @@ func (a *App) subscribe() {
 			if s.Track != nil && s.State == player.Playing && s.Track.ID != a.recentTrack {
 				a.recentTrack = s.Track.ID
 				a.lib.AddRecent(*s.Track)
+				// Трансляция прослушивания: трек попадает во вкладку «музыка»
+				// профиля, серверу докладывают начало прослушивания. Сбой —
+				// не важно, это витрина, а не функция.
+				if a.settings.Get().Listening {
+					tr := *s.Track
+					go func() {
+						ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+						defer cancel()
+						_ = a.gateway().SaveMusic(ctx, tr)
+						_ = a.gateway().ReportListen(ctx, tr, 0)
+					}()
+				}
 			}
 			// Список следит не за плеером, а за играющим треком: на каждый его
 			// сигнал он перестраивался бы впустую.
@@ -645,6 +665,21 @@ func (a *App) subscribe() {
 			a.settingsRev.Set(a.settingsRev.Peek() + 1)
 		})
 	}()
+
+	// Трансляция прослушивания: каждые 30 секунд серверу докладывается
+	// накопленное время играющего трека — так в профиле видно «слушает».
+	a.listenWatch = a.app.TickFunc(30*time.Second, func() {
+		s := a.status.Peek()
+		if s.State != player.Playing || s.Track == nil || !a.settings.Get().Listening {
+			return
+		}
+		tr := *s.Track
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			_ = a.gateway().ReportListen(ctx, tr, 30)
+		}()
+	})
 }
 
 // playingID — ключ трека, который грузится или играет; "" — ничего.

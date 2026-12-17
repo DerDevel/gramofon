@@ -179,6 +179,7 @@ const (
 	stRow        = "tp-row"
 	stRowCurrent = "tp-row-current"
 	stLiveDot    = "tp-live-dot"   // красная точка у играющего трека
+	stBusyDot    = "tp-busy-dot"   // акцентная точка: библиотека пополняется
 	stAccentBar  = "tp-accent-bar" // оранжевая плашка бровки
 	stPlayer     = "tp-player"
 	stDialog     = "tp-dialog" // модальная панель — единственная с тенью
@@ -214,7 +215,7 @@ var radii = map[string]float32{
 	stIconButton: 20, stChip: 16, stChipOn: 16, stTab: 10, stInput: 22,
 	stButton: 18, stPlay: 25, stGhost: 18, stDanger: 18, stCard: 10, stRow: 6, stRailItem: 6, stPlayer: 0,
 	stShelfCard: 10, stSelectCard: 10, stPageTile: 10, stCircle: 64, stErrorBox: 4, stQR: 10, stStep: 10, stAvatar: 64,
-	stMenuItem: 4, stLiveDot: 4, stAccentBar: 2,
+	stMenuItem: 4, stLiveDot: 4, stBusyDot: 4, stAccentBar: 2,
 }
 
 // iconSize — размер всех служебных значков: управления, строк, колонки,
@@ -368,6 +369,7 @@ func styleRules(t Theme, family string, swatches []string) []style.Rule {
 		style.Name(stTab).State(style.Hovered).BackgroundColor(t.Hover).BorderWidth(0),
 		style.Name(stTabActive).BackgroundColor(color.Transparent).BorderWidth(0).Radius(radii[stTab]),
 		style.Name(stAccentBar).BackgroundColor(t.Accent).BorderWidth(0).Radius(radii[stAccentBar]),
+		style.Name(stBusyDot).BackgroundColor(t.Accent).BorderWidth(0).Radius(radii[stBusyDot]),
 		style.Name(stToast).BackgroundColor(t.Text).BorderWidth(0).Radius(20),
 		style.Name(stSwatchRing).BackgroundColor(t.Text).BorderWidth(0).Radius(18),
 	)

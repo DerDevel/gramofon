@@ -209,6 +209,12 @@ func (s *sequential) Write(p []byte) (int, error) {
 
 func (d *Demo) Thumb(context.Context, domain.Track) ([]byte, error) { return nil, ErrNoThumb }
 
+// SaveMusic в демо-режиме ничего не транслирует.
+func (d *Demo) SaveMusic(context.Context, domain.Track) error { return nil }
+
+// ReportListen в демо-режиме ничего не транслирует.
+func (d *Demo) ReportListen(context.Context, domain.Track, int) error { return nil }
+
 // writeDemoWAV пишет моно-WAV 22,05 кГц: прогрессия из четырёх аккордов с
 // затуханием, пульсирующий бас и щелчок в начале такта — по нему слышен ритм.
 func writeDemoWAV(w *bufio.Writer, seconds int, seed int64) error {

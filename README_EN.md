@@ -36,6 +36,8 @@ your account over MTProto.
 - **Playlists and favorites** — your own lists, shuffle and repeat.
 - **Light and dark themes** — with a custom accent color.
 - **Two languages** — Russian and English interface: switched in settings, follows the system by default.
+- **Updates** — the app notices a fresh GitHub release by itself and offers to open its page; a dot next to the app name glows while the library is still fetching.
+- **Listening broadcast** — the playing track lands in the «music» tab of your Telegram profile (can be disabled in settings).
 - **Shelves your way** — horizontal scrolling by mouse wheel or by dragging (with a direction option).
 - **Updates** — the app notices a fresh GitHub release by itself and offers to open its page.
 - **Desktop integration** — media keys and a media widget with cover art (MPRIS), a launcher with an icon.
@@ -87,6 +89,11 @@ in demo mode.
 | `Ctrl+→`, `Ctrl+←` | next / previous track |
 | `Enter` | full search, submit forms |
 | `Esc` | close the menu |
+
+For OS-wide shortcuts (player control from any app): bind your own key
+combinations to the running-player commands — `gramofon play-pause`,
+`gramofon next`, `gramofon prev`, `gramofon stop`
+(GNOME: Settings → Keyboard → Custom Shortcuts).
 
 ## Formats
 

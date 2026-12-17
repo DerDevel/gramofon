@@ -407,6 +407,36 @@ func (t *Telegram) Thumb(ctx context.Context, tr domain.Track) ([]byte, error) {
 	})
 }
 
+// SaveMusic добавляет трек во вкладку «музыка» профиля — так в профиле видно,
+// что играет сейчас. Протухшая ссылка на файл обновляется, как при загрузке.
+func (t *Telegram) SaveMusic(ctx context.Context, tr domain.Track) error {
+	err := t.saveMusic(ctx, tr)
+	if tgerr.Is(err, "FILE_REFERENCE_EXPIRED", "FILE_REFERENCE_INVALID") {
+		if fresh, ok := t.refreshReference(ctx, tr); ok {
+			tr = fresh
+			err = t.saveMusic(ctx, tr)
+		}
+	}
+	return err
+}
+
+func (t *Telegram) saveMusic(ctx context.Context, tr domain.Track) error {
+	_, err := t.api.AccountSaveMusic(ctx, &tg.AccountSaveMusicRequest{
+		ID: &tg.InputDocument{ID: tr.DocID, AccessHash: tr.AccessHash, FileReference: tr.FileReference},
+	})
+	return err
+}
+
+// ReportListen сообщает серверу, что трек слушается, и сколько секунд он
+// прозвучал накопленно с прошлого доклада — трансляция «слушает сейчас».
+func (t *Telegram) ReportListen(ctx context.Context, tr domain.Track, seconds int) error {
+	_, err := t.api.MessagesReportMusicListen(ctx, &tg.MessagesReportMusicListenRequest{
+		ID:               &tg.InputDocument{ID: tr.DocID, AccessHash: tr.AccessHash, FileReference: tr.FileReference},
+		ListenedDuration: seconds,
+	})
+	return err
+}
+
 // smallFile скачивает небольшой файл целиком — обложку или аватар — через
 // загрузчик клиента: файл может лежать на другом дата-центре, и загрузчик
 // сам переходит туда, а прямой запрос с того же соединения ответил бы ошибкой.

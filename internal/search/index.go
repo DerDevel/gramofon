@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -56,6 +57,7 @@ type Index struct {
 	dir      string
 
 	mu        sync.RWMutex
+	running   atomic.Bool // идёт Run: библиотека пополняется
 	shelves   map[string]*shelf
 	order     []string
 	rev       int
@@ -228,6 +230,11 @@ func (x *Index) LatestAll() []domain.Track {
 	slices.SortStableFunc(out, func(a, b domain.Track) int { return b.Date.Compare(a.Date) })
 	return out
 }
+
+// Fetching — идёт ли выкачка индекса: библиотека пополняется, и об этом
+// можно показывать индикатор. Истинно от старта Run до его конца — даже
+// пока новые посты не нашли (проверка «есть ли новое» тоже занимает время).
+func (x *Index) Fetching() bool { return x.running.Load() }
 
 // More сообщает, ждёт ли источник продолжения выкачки: в нём ещё есть музыка,
 // которую индекс не успел принести.
@@ -575,6 +582,8 @@ func (x *Index) Run(ctx context.Context) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	done := make(chan struct{})
+	x.running.Store(true)
+	defer x.running.Store(false)
 	x.mu.Lock()
 	x.stop, x.done = cancel, done
 	x.mu.Unlock()

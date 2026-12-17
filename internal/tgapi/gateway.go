@@ -87,6 +87,12 @@ type Gateway interface {
 	Fetch(ctx context.Context, t domain.Track, dst io.WriterAt) error
 	// Thumb возвращает миниатюру обложки (JPEG) или ErrNoThumb.
 	Thumb(ctx context.Context, t domain.Track) ([]byte, error)
+	// SaveMusic добавляет трек во вкладку «музыка» профиля — так в профиле
+	// видно, что играет сейчас.
+	SaveMusic(ctx context.Context, t domain.Track) error
+	// ReportListen сообщает серверу накопленное время прослушивания трека —
+	// трансляция «слушает сейчас».
+	ReportListen(ctx context.Context, t domain.Track, seconds int) error
 	Close() error
 }
 

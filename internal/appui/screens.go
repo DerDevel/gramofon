@@ -80,7 +80,9 @@ func (a *App) homeView() ui.View {
 			smallButton(tr("Открыть"), func() { a.openPage(Page{Kind: PageSource, Source: savedSource}) })))
 	}
 	if latest := x.Latest(20); len(latest) > 0 {
-		rows = append(rows, a.shelf(tr("Новинки"), a.trackCards(latest, 20), shelfRows,
+		rows = append(rows, a.shelf(tr("Новинки"), a.trackCardsPlay(latest, 20, func(i int) {
+			a.playAll(a.atIndex().LatestAll(), i) // клик по карточке — вся коллекция с этого места
+		}), shelfRows,
 			ui.Label(count(data.Count, tr("трек"), tr("трека"), tr("треков"))+tr(" в коллекции")).Style(stSmall),
 			// «Играть всё» ставит в очередь всю коллекцию — на карточках полки
 			// только первые 20; свежесть берётся на момент щелчка.
@@ -376,6 +378,8 @@ func (a *App) settingsView() ui.View {
 	if auth.Step == AuthDone {
 		rows = append(rows, card("Telegram",
 			a.accountRow(),
+			row(tr("Трансляция в профиль"), tr("Что играет, попадает во вкладку «музыка» профиля Telegram."),
+				a.chip(tr("Включено"), s.Listening, func() { a.setListening(!s.Listening) })),
 			row(tr("Ключ приложения"), tr("Сменить его можно на экране входа."), button(tr("Сменить ключ"), false, a.resetAPI)),
 		))
 	} else {
@@ -414,6 +418,11 @@ func (a *App) setShelfDrag(v bool) {
 // setShelfDragInvert меняет направление перетаскивания полок.
 func (a *App) setShelfDragInvert(v bool) {
 	a.settings.Update(func(s *settings.Settings) { s.ShelfDragInvert = v })
+}
+
+// setListening включает трансляцию прослушивания во вкладку «музыка» профиля.
+func (a *App) setListening(v bool) {
+	a.settings.Update(func(s *settings.Settings) { s.Listening = v })
 }
 
 func (a *App) setAccent(hex string) {

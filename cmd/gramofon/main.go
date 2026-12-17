@@ -20,6 +20,11 @@ import (
 )
 
 func main() {
+	// Управление запущенным плеером из комбинаций клавиш ОС:
+	// gramofon play-pause|play|pause|next|prev|stop — команды MPRIS.
+	if len(os.Args) > 1 && control(os.Args[1]) {
+		return
+	}
 	if !devMode {
 		if err := desktop.Install(); err != nil {
 			log.Printf("launcher не установлен: %v", err)

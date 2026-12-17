@@ -22,6 +22,13 @@ func (s Scheme) String() string {
 	return [...]string{"нет предпочтений", "тёмная", "светлая"}[s]
 }
 
+// Имя и путь плеера на шине сеанса: по ним внешние команды (комбинации
+// клавиш ОС) находят запущенный плеер.
+const (
+	MediaName = "org.mpris.MediaPlayer2.gramofon"
+	MediaPath = "/org/mpris/MediaPlayer2"
+)
+
 // MediaSource — что системному медиа-виджету нужно от плеера. Методы
 // вызываются не из потока интерфейса, поэтому должны быть потокобезопасны.
 type MediaSource interface {

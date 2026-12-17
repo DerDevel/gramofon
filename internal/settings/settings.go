@@ -4,6 +4,7 @@
 package settings
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -40,12 +41,13 @@ type Settings struct {
 	Lang            string  `json:"lang"`              // "", "ru" или "en"; пусто — как у системы
 	ShelfDrag       bool    `json:"shelf_drag"`        // полки двигаются перетаскиванием, а не колесом
 	ShelfDragInvert bool    `json:"shelf_drag_invert"` // обратное направление: как полоса прокрутки
+	Listening       bool    `json:"listening"`         // играющий трек попадает во вкладку «музыка» профиля
 	APIID           int     `json:"api_id,omitempty"`
 	APIHash         string  `json:"api_hash,omitempty"`
 }
 
 func Default() Settings {
-	return Settings{Theme: ThemeSystem, Accent: Presets[0], Volume: 0.8, CacheLimitMB: 2048}
+	return Settings{Theme: ThemeSystem, Accent: Presets[0], Volume: 0.8, CacheLimitMB: 2048, Listening: true}
 }
 
 // Store — настройки в памяти; каждое изменение сразу попадает в файл.
@@ -70,7 +72,26 @@ func Load(path string) (*Store, error) {
 	if s.s.Accent == migratedAccent {
 		s.s.Accent = Presets[0] // жёлтый «Волны» сменился оранжевой подписью
 	}
+	// Старый файл не знал о трансляции прослушивания: отсутствие ключа —
+	// не «выключено», а «ещё не выбирал», поэтому включаем.
+	if !fileHasKey(path, "listening") {
+		s.s.Listening = true
+	}
 	return s, nil
+}
+
+// fileHasKey сообщает, есть ли ключ в JSON-файле настроек.
+func fileHasKey(path, key string) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return true // файла нет — настройки по умолчанию
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(data, &m) != nil {
+		return true
+	}
+	_, ok := m[key]
+	return ok
 }
 
 func (s *Store) Get() Settings {
