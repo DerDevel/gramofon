@@ -482,14 +482,19 @@ func (a *App) dialogContent(d dialog) []ui.View {
 		one := []domain.Track{track}
 		// У каждой строки есть пояснение: строки получаются одной высоты, и
 		// «Играть», «Играть дальше» и «В конец очереди» различаются с первого взгляда.
+		// При перемешивании порядок очереди случайный — пояснения это учитывают.
+		queueHint := tr("После всех треков в очереди")
+		if a.status.Peek().Shuffle {
+			queueHint = tr("В случайном порядке среди ещё не прозвучавших")
+		}
 		return []ui.View{
 			ui.VBox(
 				ui.Label(fitText(track.DisplayTitle(), dialogText, 14, 2)).Style(stBodyBold).WrapMode(gui.WrapWordChar),
 				ui.Label(fitText(track.DisplayArtist(), dialogText, 12, 1)).Style(stSmall),
 			).Spacing(2).Paddings(geometry.Insets{Left: 12, Right: 12, Top: 8, Bottom: 8}),
-			action(a.icons.play, tr("Играть"), tr("С этого трека и до конца списка"), func() { a.closeDialog(); a.playAll(one, 0) }),
+			action(a.icons.play, tr("Играть"), tr("Заменит очередь этим треком"), func() { a.closeDialog(); a.playAll(one, 0) }),
 			action(a.icons.playNext, tr("Играть дальше"), tr("Сразу после текущего трека"), func() { a.closeDialog(); a.player.PlayNext(one) }),
-			action(a.icons.note, tr("В конец очереди"), tr("После всех треков в очереди"), func() { a.closeDialog(); a.player.AddToQueue(one) }),
+			action(a.icons.note, tr("В конец очереди"), queueHint, func() { a.closeDialog(); a.player.AddToQueue(one) }),
 			action(likeIcon, likeLabel, likeHint, func() { a.closeDialog(); a.lib.ToggleLike(track) }),
 			action(a.icons.playlistAdd, tr("В плейлист…"), tr("В один из ваших списков"), func() { a.showDialog(dialog{Kind: "playlists", Track: d.Track}) }),
 		}

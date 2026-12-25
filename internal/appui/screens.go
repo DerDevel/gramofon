@@ -14,6 +14,7 @@ import (
 	"gramofon/internal/brand"
 	"gramofon/internal/covers"
 	"gramofon/internal/domain"
+	"gramofon/internal/hotkeys"
 	"gramofon/internal/player"
 	"gramofon/internal/settings"
 	"gramofon/internal/tgapi"
@@ -356,6 +357,11 @@ func (a *App) settingsView() ui.View {
 		a.chip(tr("Обратное"), s.ShelfDragInvert, func() { a.setShelfDragInvert(true) }),
 	).Spacing(8).CrossAlign(layout.CrossCenter)
 
+	// В Wayland нажатия доходят до X-сервера, только пока фокус у окна X11-программы.
+	keysHint := tr("Сочетание работает, даже когда окно Граммофона не в фокусе.")
+	if hotkeys.UnderWayland() {
+		keysHint = tr("Срабатывает из любой программы, пока в фокусе окно X11-приложения — сам Граммофон подходит.")
+	}
 	rows := []ui.View{
 		card(tr("Внешний вид"),
 			row(tr("Тема"), tr("«Системная» следует настройкам ОС."), themeChips),
@@ -368,13 +374,13 @@ func (a *App) settingsView() ui.View {
 			row(tr("Пауза / играть"), "", a.hotkeyRow("play-pause", s.Hotkeys)),
 			row(tr("Следующий трек"), "", a.hotkeyRow("next", s.Hotkeys)),
 			row(tr("Предыдущий трек"), "", a.hotkeyRow("prev", s.Hotkeys)),
-			padded(ui.Label(tr("Комбинации срабатывают из любой программы: X-сервер доставляет нажатие даже без фокуса.")).Style(stSmall).
+			padded(ui.Label(keysHint).Style(stSmall).
 				WrapMode(gui.WrapWordChar).MainWeight(1), geometry.Insets{Top: 4}),
 		),
 		card(tr("Звук"),
 			row(tr("Громкость"), "", volume),
 			row(tr("Повтор"), "", repeatChips),
-			row(tr("Перемешивание"), tr("Следующий трек выбирается случайно."), a.chip(tr("Включено"), s.Shuffle, func() { a.setShuffle(!s.Shuffle) })),
+			row(tr("Перемешивание"), tr("Случайный порядок без повторов: пока не прозвучит вся очередь, песня не повторится."), a.chip(tr("Включено"), s.Shuffle, func() { a.setShuffle(!s.Shuffle) })),
 		),
 		card(tr("Кэш"),
 			row(tr("Скачанные треки"), tr("Сейчас ")+humanSize(a.cache.Size())+tr(". Самые давно не звучавшие удаляются, когда место кончается."),

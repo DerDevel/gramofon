@@ -17,6 +17,8 @@ Written in Go on top of the [GOUI](https://github.com/golang-gui/goui) library.
 No server involved: search, download and playback go directly to and from
 your account over MTProto.
 
+<img src="docs/demo.gif" width="720" alt="Gramofon in action">
+
 </div>
 
 | Home | Playback queue |
@@ -32,14 +34,15 @@ your account over MTProto.
 - **Music from Telegram** — your «Favorites», chats and channels: nothing to set up.
 - **Search across Telegram** — by title and artist; results appear as you type.
 - **No gaps** — the next track is prepared in advance, so transitions are instant.
+- **Shuffle with no repeats** — random order in rounds: a song won't play again until the whole queue has played; «Play next» sounds right after the current track.
 - **Playback queue** — what's playing and what's next: hearts and one-click track switching.
-- **Playlists and favorites** — your own lists, shuffle and repeat.
+- **Playlists and favorites** — your own lists and queue repeat.
+- **Global hotkeys** — assign combinations in settings and control the player from any app: `Ctrl+P`, `Shift+F7` or a single special key like `F9`.
 - **Light and dark themes** — with a custom accent color.
 - **Two languages** — Russian and English interface: switched in settings, follows the system by default.
+- **Shelves your way** — horizontal scrolling by mouse wheel or by dragging (with a direction option).
 - **Updates** — the app notices a fresh GitHub release by itself and offers to open its page; a dot next to the app name glows while the library is still fetching.
 - **Listening broadcast** — the playing track lands in the «music» tab of your Telegram profile (can be disabled in settings).
-- **Shelves your way** — horizontal scrolling by mouse wheel or by dragging (with a direction option).
-- **Updates** — the app notices a fresh GitHub release by itself and offers to open its page.
 - **Desktop integration** — media keys and a media widget with cover art (MPRIS), a launcher with an icon.
 - **Demo mode** — without Telegram API keys: fictional tracks and synthesized audio, just to look around.
 
@@ -83,6 +86,8 @@ in demo mode.
 
 ## Keyboard shortcuts
 
+Inside the window:
+
 | Keys | Action |
 |---|---|
 | `Space` | pause / play |
@@ -90,10 +95,23 @@ in demo mode.
 | `Enter` | full search, submit forms |
 | `Esc` | close the menu |
 
-For OS-wide shortcuts (player control from any app): bind your own key
-combinations to the running-player commands — `gramofon play-pause`,
-`gramofon next`, `gramofon prev`, `gramofon stop`
-(GNOME: Settings → Keyboard → Custom Shortcuts).
+Global ones live in settings, under «Global keys»: click «Assign» and press
+a combination in the capture window. `Ctrl`/`Alt`/`Super` + any key
+(`Ctrl+P`, `Shift+F7`) and single special keys (`F9`, `Pause`, arrows) are
+accepted; bare letters and digits are not, so they can't get in the way of
+typing. A combination already taken by another program is rejected right away,
+as is assigning the same combination twice.
+
+Global combinations work even when the Gramofon window is out of focus.
+Wayland sessions have an X11 limitation: keypresses arrive while any X11
+app's window has focus (Gramofon itself counts); when a Wayland-native window
+is focused, the keys stay silent. Media keys can't be captured in the window,
+but you can put them into `settings.json` by hand (`AudioPlay`, `AudioNext`,
+`VolumeDown`…).
+
+An alternative with no settings at all — MPRIS commands to the running
+player: `gramofon play-pause`, `gramofon next`, `gramofon prev`,
+`gramofon stop` (these can be bound in the system keyboard settings too).
 
 ## Formats
 

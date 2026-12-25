@@ -1,7 +1,8 @@
 // Package hotkeys — системные комбинации клавиш через X11 (XGrabKey).
 // Комбинации назначаются в настройках приложения и срабатывают из любой
 // программы: X-сервер доставляет нажатие клиенту, который сделал захват,
-// независимо от того, где фокус.
+// независимо от того, где фокус. В сеансе Wayland (XWayland) — с ограничением,
+// см. UnderWayland.
 //
 // Соединение своё, отдельное от интерфейса: захват и приём нажатий не
 // зависят от цикла интерфейса.
@@ -9,6 +10,7 @@ package hotkeys
 
 import (
 	"errors"
+	"os"
 	"sync"
 
 	"github.com/jezek/xgb"
@@ -26,7 +28,8 @@ type grabbed struct {
 	action  string
 	keycode xproto.Keycode
 	mods    uint16
-	locks   []uint16 // варианты с Lock/NumLock, снятые тем же Ungrab
+	base    bool     // захват самой комбинации удался
+	locks   []uint16 // варианты с CapsLock/NumLock, какие удалось захватить
 }
 
 // Модификаторы X11 (те же биты, что в type_linux.go GOUI).
@@ -95,12 +98,20 @@ func (m *Manager) Close() {
 	m.grabs = nil
 	m.mu.Unlock()
 	for _, g := range grabs {
-		xproto.UngrabKeyChecked(m.conn, g.keycode, m.root, g.mods)
-		for _, extra := range g.locks {
-			xproto.UngrabKeyChecked(m.conn, g.keycode, m.root, extra)
-		}
+		g.ungrab(m.conn, m.root)
 	}
 	m.conn.Close()
+}
+
+// ungrab снимает захваты, какие удалось поставить; mu удерживается или
+// захваты уже никому не принадлежат.
+func (g grabbed) ungrab(conn *xgb.Conn, root xproto.Window) {
+	if g.base {
+		xproto.UngrabKey(conn, g.keycode, root, g.mods)
+	}
+	for _, extra := range g.locks {
+		xproto.UngrabKey(conn, g.keycode, root, extra)
+	}
 }
 
 // Apply приводит захваты к списку привязок: лишние снимает, новые ставит.
@@ -111,10 +122,7 @@ func (m *Manager) Apply(bindings []Binding) {
 	defer m.mu.Unlock()
 
 	for _, g := range m.grabs {
-		xproto.UngrabKeyChecked(m.conn, g.keycode, m.root, g.mods)
-		for _, extra := range g.locks {
-			xproto.UngrabKeyChecked(m.conn, g.keycode, m.root, extra)
-		}
+		g.ungrab(m.conn, m.root)
 	}
 	m.grabs = nil
 
@@ -123,18 +131,16 @@ func (m *Manager) Apply(bindings []Binding) {
 		if err != nil {
 			continue // неизвестная клавиша — привязка пропускается
 		}
-		// Захват и его варианты с замками (без замков, CapsLock, NumLock, оба).
-		var variants []uint16
-		for _, extra := range []uint16{0, lockMask, mod2Mask, lockMask | mod2Mask} {
-			variants = append(variants, mods|extra)
-		}
-		var locks []uint16
-		for _, v := range variants {
-			if err := xproto.GrabKeyChecked(m.conn, true, m.root, v, keycode, xproto.GrabModeAsync, xproto.GrabModeAsync).Check(); err == nil {
-				locks = append(locks, v)
+		grab := grabbed{action: b.Action, keycode: keycode, mods: mods}
+		grab.base = xproto.GrabKeyChecked(m.conn, true, m.root, mods, keycode, xproto.GrabModeAsync, xproto.GrabModeAsync).Check() == nil
+		// Захват не различает замки сам: с CapsLock или NumLock модификаторы
+		// иные, поэтому ставятся и варианты с ними.
+		for _, lock := range []uint16{lockMask, mod2Mask, lockMask | mod2Mask} {
+			if xproto.GrabKeyChecked(m.conn, true, m.root, mods|lock, keycode, xproto.GrabModeAsync, xproto.GrabModeAsync).Check() == nil {
+				grab.locks = append(grab.locks, mods|lock)
 			}
 		}
-		m.grabs = append(m.grabs, grabbed{action: b.Action, keycode: keycode, mods: mods, locks: locks})
+		m.grabs = append(m.grabs, grab)
 	}
 }
 
@@ -152,8 +158,15 @@ func (m *Manager) TestGrab(accel string) error {
 	if err := xproto.GrabKeyChecked(m.conn, true, m.root, mods, keycode, xproto.GrabModeAsync, xproto.GrabModeAsync).Check(); err != nil {
 		return err
 	}
-	xproto.UngrabKeyChecked(m.conn, keycode, m.root, mods)
+	xproto.UngrabKey(m.conn, keycode, m.root, mods)
 	return nil
+}
+
+// UnderWayland — приложение работает через XWayland в сеансе Wayland. Такие
+// сеансы передают X-серверу нажатия, только пока фокус у окна X11-программы
+// (само приложение — тоже такая); в окнах Wayland-программ комбинации молчат.
+func UnderWayland() bool {
+	return os.Getenv("WAYLAND_DISPLAY") != "" || os.Getenv("XDG_SESSION_TYPE") == "wayland"
 }
 
 func (m *Manager) dispatch(keycode xproto.Keycode, state uint16) {

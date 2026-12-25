@@ -6,7 +6,6 @@ package player
 import (
 	"context"
 	"fmt"
-	"math/rand/v2"
 	"slices"
 	"sync"
 	"time"
@@ -118,9 +117,7 @@ type Controller struct {
 	gen           uint64             // номер текущего запроса на загрузку
 	cancel        context.CancelFunc // отменяет устаревшую загрузку
 	pauseWhenRead bool               // пауза нажата во время загрузки
-	advances      int                // сколько треков проиграно без участия пользователя
-	history       []int              // порядок треков при перемешивании
-	pick          int                // следующий трек при перемешивании: выбирается заранее, чтобы успеть его приготовить
+	order         order              // порядок перемешивания, пока оно включено
 	next          *prepared          // трек, который зазвучит следующим: готовится заранее
 	fileDone      <-chan struct{}    // закрыт, когда файл текущего трека готов целиком; nil — готов
 	speed         float64            // байт в секунду: с какой скоростью качался последний трек
@@ -153,7 +150,6 @@ func New(fetch Fetcher, open audio.Opener, output Output) *Controller {
 	c := &Controller{
 		fetcher: fetch, open: open, output: output,
 		status:    Status{Volume: 0.8},
-		pick:      -1,
 		listeners: map[int]func(Status){},
 		events:    make(chan Status, 64),
 		done:      make(chan struct{}),
@@ -165,15 +161,19 @@ func New(fetch Fetcher, open audio.Opener, output Output) *Controller {
 	return c
 }
 
-// Play заменяет очередь и начинает воспроизведение с трека index.
+// Play заменяет очередь и начинает воспроизведение с трека index. Та же
+// очередь — не замена, а переход к её треку.
 func (c *Controller) Play(queue []domain.Track, index int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if index < 0 || index >= len(queue) {
 		return
 	}
-	c.advances = 0
-	c.startLocked(slices.Clone(queue), index)
+	queue = slices.Clone(queue)
+	if c.status.Shuffle && !sameQueue(c.status.Queue, queue) {
+		c.order.start(queue, queue[index].ID) // другая очередь — новый раунд
+	}
+	c.startLocked(queue, index)
 }
 
 // PlayNext ставит треки сразу после текущего.
@@ -192,11 +192,20 @@ func (c *Controller) insert(tracks []domain.Track, afterCurrent bool) {
 		c.startLocked(slices.Clone(tracks), 0)
 		return
 	}
-	at := len(c.status.Queue)
+	s := &c.status
+	at := len(s.Queue)
 	if afterCurrent {
-		at = c.status.Index + 1
+		at = s.Index + 1
 	}
-	c.status.Queue = slices.Insert(slices.Clone(c.status.Queue), at, tracks...)
+	s.Queue = slices.Insert(slices.Clone(s.Queue), at, tracks...)
+	if s.Shuffle {
+		c.ensureOrderLocked()
+		ids := make([]string, len(tracks))
+		for i := range tracks {
+			ids[i] = tracks[i].ID
+		}
+		c.order.enqueue(ids, afterCurrent)
+	}
 	c.publishLocked()
 	c.maybePlanLocked() // следующим мог стать другой трек
 }
@@ -226,12 +235,8 @@ func (c *Controller) Toggle() {
 func (c *Controller) Next() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if n := len(c.status.Queue); n > 0 {
-		i := c.followingLocked()
-		if i < 0 {
-			i = c.pickLocked((c.status.Index + 1) % n)
-		}
-		c.startLocked(c.status.Queue, i)
+	if len(c.status.Queue) > 0 {
+		c.startLocked(c.status.Queue, c.afterLocked(true))
 	}
 }
 
@@ -256,9 +261,11 @@ func (c *Controller) Prev() {
 		return
 	}
 	i := c.status.Index - 1
-	if c.status.Shuffle && len(c.history) > 1 {
-		i = c.history[len(c.history)-2]
-		c.history = c.history[:len(c.history)-1]
+	if c.status.Shuffle {
+		c.ensureOrderLocked()
+		if id, ok := c.order.back(); ok {
+			i = slices.IndexFunc(c.status.Queue, func(t domain.Track) bool { return t.ID == id })
+		}
 	}
 	if i < 0 {
 		i = n - 1
@@ -290,10 +297,15 @@ func (c *Controller) SetRepeat(r Repeat) {
 	c.replan()
 }
 
+// SetShuffle включает или выключает перемешивание. Включённое начинает
+// раунд с текущего трека: за ним — вся очередь по разу, в случайном порядке.
 func (c *Controller) SetShuffle(on bool) {
 	c.update(func(s *Status) {
 		s.Shuffle = on
-		c.pick = -1
+		c.order = order{}
+		if on && len(s.Queue) > 0 {
+			c.order.start(s.Queue, s.Queue[s.Index].ID)
+		}
 	})
 	c.replan()
 }
@@ -349,9 +361,8 @@ func (c *Controller) startLocked(queue []domain.Track, index int) {
 	s.Track, s.Duration = &queue[index], queue[index].Duration
 	s.Error = ""
 	c.pauseWhenRead = false
-	c.pick = -1
-	if s.Shuffle && (len(c.history) == 0 || c.history[len(c.history)-1] != index) {
-		c.history = append(c.history, index)
+	if s.Shuffle && !c.order.arrive(t.ID) {
+		c.order.start(s.Queue, t.ID)
 	}
 	if p := c.takeNextLocked(t.ID); p != nil {
 		c.output.SetSource(p.stream)
@@ -627,41 +638,70 @@ func (c *Controller) replan() {
 
 // followingLocked — какой трек зазвучит после текущего, когда тот кончится;
 // -1 — очередь закончилась. mu удерживается.
-func (c *Controller) followingLocked() int {
+func (c *Controller) followingLocked() int { return c.afterLocked(false) }
+
+// afterLocked — какой трек идёт за текущим: по порядку очереди или в порядке
+// перемешивания. wrap продолжает и проигранную без повтора очередь (кнопка
+// «далее»: сначала, при перемешивании — новый раунд); без wrap для неё -1.
+// mu удерживается.
+func (c *Controller) afterLocked(wrap bool) int {
 	s := &c.status
 	n := len(s.Queue)
-	if n == 0 || s.Repeat == RepeatOne {
+	if n == 0 || !wrap && s.Repeat == RepeatOne {
 		return -1
 	}
-	// Очередь проиграна: по порядку за текущим нет следующего, при
-	// перемешивании прозвучало столько треков, сколько их в очереди.
-	if s.Index+1 >= n && s.Repeat != RepeatAll {
-		return -1
+	if !s.Shuffle {
+		if s.Index+1 >= n && s.Repeat != RepeatAll && !wrap {
+			return -1
+		}
+		return (s.Index + 1) % n
 	}
-	if s.Shuffle && c.advances+1 >= n && s.Repeat != RepeatAll {
-		return -1
+	c.ensureOrderLocked()
+	if c.order.done() {
+		if s.Repeat != RepeatAll && !wrap {
+			return -1 // раунд проигран: прозвучала вся очередь
+		}
+		c.order.extend(s.Queue)
 	}
-	i := (s.Index + 1) % n
-	if s.Shuffle {
-		i = c.pickLocked(i)
+	if c.order.done() {
+		return s.Index // в очереди одна песня — повторяется она
 	}
-	return i
+	return c.indexOfIDLocked(c.order.next())
 }
 
-// pickLocked — какой трек следующий при перемешивании. Выбор делается заранее
-// и запоминается, чтобы приготовить именно его; mu удерживается.
-func (c *Controller) pickLocked(fallback int) int {
-	n := len(c.status.Queue)
-	if !c.status.Shuffle || n < 2 {
-		return fallback
+// ensureOrderLocked гарантирует, что порядок перемешивания ведёт текущий
+// трек; иначе для него начинается новый раунд. mu удерживается.
+func (c *Controller) ensureOrderLocked() {
+	s := &c.status
+	if cur := s.Queue[s.Index].ID; !c.order.at(cur) {
+		c.order.start(s.Queue, cur)
 	}
-	if c.pick < 0 || c.pick >= n || c.pick == c.status.Index {
-		c.pick = rand.IntN(n - 1)
-		if c.pick >= c.status.Index {
-			c.pick++
-		}
+}
+
+// indexOfIDLocked — место трека в очереди. Треки из очереди не пропадают, и
+// не найденный означает устаревший порядок: для текущего начинается новый
+// раунд. mu удерживается.
+func (c *Controller) indexOfIDLocked(id string) int {
+	s := &c.status
+	find := func(id string) int {
+		return slices.IndexFunc(s.Queue, func(t domain.Track) bool { return t.ID == id })
 	}
-	return c.pick
+	if i := find(id); i >= 0 {
+		return i
+	}
+	c.order.start(s.Queue, s.Queue[s.Index].ID)
+	if c.order.done() {
+		return s.Index
+	}
+	if i := find(c.order.next()); i >= 0 {
+		return i
+	}
+	return s.Index
+}
+
+// sameQueue — одна и та же очередь по трекам.
+func sameQueue(a, b []domain.Track) bool {
+	return slices.EqualFunc(a, b, func(x, y domain.Track) bool { return x.ID == y.ID })
 }
 
 // ended вызывается устройством, когда трек дослушан (e.Err — ошибка чтения).
@@ -687,18 +727,16 @@ func (c *Controller) ended(e End) {
 		c.adoptLocked(p, i, e.Err)
 		return
 	}
-	c.advances++
 	s := &c.status
 	if s.Repeat == RepeatOne {
 		c.startLocked(s.Queue, s.Index)
 		return
 	}
-	n := len(s.Queue)
-	if n == 0 {
-		return
-	}
-	exhausted := s.Shuffle && c.advances >= n || !s.Shuffle && s.Index+1 >= n
-	if exhausted && s.Repeat != RepeatAll {
+	i := c.followingLocked()
+	if i < 0 { // очередь (при перемешивании — раунд) проиграна
+		if len(s.Queue) == 0 {
+			return
+		}
 		c.cancelLoadLocked()
 		c.dropNextLocked()
 		c.output.SetSource(nil)
@@ -708,10 +746,6 @@ func (c *Controller) ended(e End) {
 		}
 		c.publishLocked()
 		return
-	}
-	i := (s.Index + 1) % n
-	if s.Shuffle {
-		i = c.pickLocked(i)
 	}
 	c.startLocked(s.Queue, i)
 }
@@ -730,8 +764,10 @@ func (c *Controller) indexOfLocked(p *prepared) int {
 // играет; mu удерживается.
 func (c *Controller) adoptLocked(p *prepared, index int, err error) {
 	s := &c.status
-	c.pick = -1
 	s.Index, s.Track = index, &s.Queue[index]
+	if s.Shuffle && !c.order.arrive(p.id) {
+		c.order.start(s.Queue, p.id)
+	}
 	s.Duration, s.Position, s.Progress = max(p.stream.Len(), 0), 0, 1
 	s.State = Playing
 	if !c.output.Playing() {

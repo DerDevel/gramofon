@@ -49,6 +49,7 @@ type snapshotStep struct {
 // startSnapshots планирует сценарий снимков после первого кадра окна.
 func (a *App) startSnapshots() {
 	a.startCapture()
+	a.startRecording()
 	root, ok := snapshotRoot(os.Getenv("GRAMOFON_SNAPSHOT_DIR"))
 	if !ok {
 		return
@@ -114,6 +115,63 @@ func (a *App) startSnapshots() {
 	a.app.TimeoutFunc(time.Duration(len(steps))*(settle+pause)+settle, a.app.Quit)
 }
 
+// recordEvery — пауза между кадрами записи: пока она не вышла, интерфейс
+// работает как обычно.
+const recordEvery = 33 * time.Millisecond
+
+// startRecording — непрерывная запись кадров для демо-видео: GRAMOFON_VIDEO_DIR
+// — каталог. Пока в нём лежит файл rec, окно снимается кадр за кадром
+// (frame-00000.png…), а frames.txt хранит длительность каждого кадра — по
+// нему видео собирается с настоящим временем, даже если интерфейс не успевал
+// снять 30 кадров в секунду. Файл shot снимает один кадр shot-NNNNN.png и
+// удаляется — так получают отдельные снимки нужного экрана.
+func (a *App) startRecording() {
+	root, ok := snapshotRoot(os.Getenv("GRAMOFON_VIDEO_DIR"))
+	if !ok {
+		return
+	}
+	index, err := root.OpenFile("frames.txt", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	var (
+		frame int
+		last  time.Time
+		tick  func()
+	)
+	tick = func() {
+		started := time.Now()
+		switch {
+		case exists(root, "shot"):
+			frame++
+			if a.snapshotImage(root, fmt.Sprintf("shot-%05d", frame), 0, png.DefaultCompression) {
+				_ = root.Remove("shot") // снято — сигнал снят
+			}
+		case exists(root, "rec"):
+			frame++
+			if a.snapshotImage(root, fmt.Sprintf("frame-%05d", frame), 1, png.BestSpeed) {
+				// Длительность кадра — время до снимка следующего; первому даётся пауза записи.
+				d := recordEvery
+				if !last.IsZero() {
+					d = started.Sub(last)
+				}
+				fmt.Fprintf(index, "file 'frame-%05d.png'\nduration %.4f\n", frame, d.Seconds()) //nolint:errcheck
+			}
+			last = started
+		default:
+			last = time.Time{} // запись не идёт: время не накапливается
+		}
+		a.app.TimeoutFunc(max(recordEvery-time.Since(started), time.Millisecond), tick)
+	}
+	a.app.TimeoutFunc(time.Millisecond, tick)
+}
+
+// exists — есть ли файл в каталоге снимков.
+func exists(root *os.Root, name string) bool {
+	_, err := root.Stat(name)
+	return err == nil
+}
+
 // snapshotRoot открывает каталог снимков для записи через os.Root. Запись
 // через Root возможна только внутрь каталога — файл не окажется снаружи,
 // каким бы ни был путь из окружения; каталог должен существовать заранее.
@@ -137,27 +195,32 @@ func (a *App) scrollPage(y float32) {
 }
 
 // snapshot рендерит оболочку окна в PNG; вызывается в потоке интерфейса.
-// Пишет через os.Root, поэтому файл не может оказаться вне каталога снимков;
-// имя — из безопасного набора (латиница, цифры, дефис), его дают сценарные
-// константы, а не окружение.
 func (a *App) snapshot(root *os.Root, name string) {
+	a.snapshotImage(root, name, 0, png.DefaultCompression)
+}
+
+// snapshotImage — тот же снимок в масштабе scale (0 — физический экран) и
+// с заданным сжатием; true, когда файл записан. Пишет через os.Root, поэтому
+// файл не может оказаться вне каталога снимков; имя — из безопасного набора
+// (латиница, цифры, дефис), его дают сценарные константы, а не окружение.
+func (a *App) snapshotImage(root *os.Root, name string, scale float32, level png.CompressionLevel) bool {
 	if !safeSnapshotName(name) {
-		return
+		return false
 	}
 	w := a.app.FindWidget("main", shellID)
 	if w == nil {
-		return
+		return false
 	}
-	img, err := gui.RenderWidget(w, 0)
+	img, err := gui.RenderWidget(w, scale)
 	if err != nil {
-		return
+		return false
 	}
 	f, err := root.Create(name + ".png")
 	if err != nil {
-		return
+		return false
 	}
 	defer f.Close()
-	png.Encode(f, img) //nolint:errcheck
+	return (&png.Encoder{CompressionLevel: level}).Encode(f, img) == nil
 }
 
 // safeSnapshotName — имя снимка из безопасного набора: латиница, цифры,
