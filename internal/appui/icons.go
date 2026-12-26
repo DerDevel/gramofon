@@ -19,7 +19,7 @@ type icons struct {
 	trash, at, logout, user            *svg.Source
 	note, playNext, playlistAdd        *svg.Source
 	back, alert, mic                   *svg.Source
-	sparkle                            *svg.Source
+	sparkle, radio, send               *svg.Source
 }
 
 func stroke(d string) string {
@@ -79,6 +79,7 @@ var iconBodies = map[string]string{
 		stroke("M7 2v20") + stroke("M17 2v20") + stroke("M2 12h20") + stroke("M2 7h5") + stroke("M2 17h5") + stroke("M17 17h5") + stroke("M17 7h5"),
 	"guitar": ring(9, 15, 5) + ring(9, 15, 1.6) + stroke("M12.5 11.5 20 4") + stroke("m18 2 4 4"),
 	"rewind": stroke("M11 19 2 12l9-7v14z") + stroke("M22 19l-9-7 9-7v14z"),
+	"send":   stroke("m22 2-7 20-4-9-9-4z") + stroke("M22 2 11 13"),
 }
 
 // ring — контур окружности для значка.
@@ -118,5 +119,6 @@ func loadIcons() (*icons, error) {
 		trash: src["trash"], at: src["at"], logout: src["logout"], user: src["user"],
 		note: src["note"], playNext: src["playNext"], playlistAdd: src["playlistAdd"],
 		back: src["back"], alert: src["alert"], mic: src["mic"], sparkle: src["sparkle"],
+		radio: src["radio"], send: src["send"],
 	}, nil
 }

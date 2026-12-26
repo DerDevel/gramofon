@@ -37,6 +37,8 @@ type Settings struct {
 	Volume          float64           `json:"volume"`
 	Repeat          int               `json:"repeat"`
 	Shuffle         bool              `json:"shuffle"`
+	Normalize       bool              `json:"normalize"` // громкость треков выравнивается
+	Radio           bool              `json:"radio"`     // очередь продолжается похожими треками
 	CacheLimitMB    int               `json:"cache_limit_mb"`
 	Lang            string            `json:"lang"`              // "", "ru" или "en"; пусто — как у системы
 	ShelfDrag       bool              `json:"shelf_drag"`        // полки двигаются перетаскиванием, а не колесом
@@ -48,7 +50,10 @@ type Settings struct {
 }
 
 func Default() Settings {
-	return Settings{Theme: ThemeSystem, Accent: Presets[0], Volume: 0.8, CacheLimitMB: 2048, Listening: true}
+	return Settings{
+		Theme: ThemeSystem, Accent: Presets[0], Volume: 0.8, CacheLimitMB: 2048,
+		Listening: true, Normalize: true, Radio: true,
+	}
 }
 
 // Store — настройки в памяти; каждое изменение сразу попадает в файл.
@@ -73,10 +78,19 @@ func Load(path string) (*Store, error) {
 	if s.s.Accent == migratedAccent {
 		s.s.Accent = Presets[0] // жёлтый «Волны» сменился оранжевой подписью
 	}
-	// Старый файл не знал о трансляции прослушивания: отсутствие ключа —
-	// не «выключено», а «ещё не выбирал», поэтому включаем.
-	if !fileHasKey(path, "listening") {
-		s.s.Listening = true
+	// Старый файл не знал о новых включённых по умолчанию функциях:
+	// отсутствие ключа — не «выключено», а «ещё не выбирал», поэтому включаем.
+	for _, key := range []string{"listening", "normalize", "radio"} {
+		if !fileHasKey(path, key) {
+			switch key {
+			case "listening":
+				s.s.Listening = true
+			case "normalize":
+				s.s.Normalize = true
+			case "radio":
+				s.s.Radio = true
+			}
+		}
 	}
 	return s, nil
 }

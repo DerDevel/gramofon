@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"math/bits"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -450,6 +451,14 @@ func (x *Index) ByArtist(name string) []domain.Track {
 func (x *Index) Any(words ...string) []domain.Track {
 	m := newMatcher([][]string{words})
 	return x.filter(func(_ domain.Track, text trackText) bool { return text.hit(m) != 0 })
+}
+
+// Random — n случайных треков индекса; skip отводит чужие. Порядок
+// перемешан: так звучит «радио».
+func (x *Index) Random(n int, skip func(id string) bool) []domain.Track {
+	all := x.filter(func(t domain.Track, _ trackText) bool { return !skip(t.ID) })
+	rand.Shuffle(len(all), func(i, j int) { all[i], all[j] = all[j], all[i] })
+	return limit(all, n)
 }
 
 // Counts — для каждой группы слов столько треков, сколько нашёл бы Any. Группы

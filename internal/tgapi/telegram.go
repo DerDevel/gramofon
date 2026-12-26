@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"os"
 	"runtime"
 	"strings"
@@ -433,6 +434,29 @@ func (t *Telegram) ReportListen(ctx context.Context, tr domain.Track, seconds in
 	_, err := t.api.MessagesReportMusicListen(ctx, &tg.MessagesReportMusicListenRequest{
 		ID:               &tg.InputDocument{ID: tr.DocID, AccessHash: tr.AccessHash, FileReference: tr.FileReference},
 		ListenedDuration: seconds,
+	})
+	return err
+}
+
+// Forward пересылает трек в «Избранные сообщения» — поделиться в один клик.
+// Протухшая ссылка на файл обновляется, как при загрузке.
+func (t *Telegram) Forward(ctx context.Context, tr domain.Track) error {
+	err := t.forward(ctx, tr)
+	if tgerr.Is(err, "FILE_REFERENCE_EXPIRED", "FILE_REFERENCE_INVALID") {
+		if fresh, ok := t.refreshReference(ctx, tr); ok {
+			tr = fresh
+			err = t.forward(ctx, tr)
+		}
+	}
+	return err
+}
+
+func (t *Telegram) forward(ctx context.Context, tr domain.Track) error {
+	_, err := t.api.MessagesForwardMessages(ctx, &tg.MessagesForwardMessagesRequest{
+		FromPeer: inputPeer(tr.Source),
+		ID:       []int{tr.MessageID},
+		RandomID: []int64{rand.Int64()},
+		ToPeer:   &tg.InputPeerSelf{},
 	})
 	return err
 }

@@ -360,6 +360,14 @@ func (a *App) setShuffle(on bool) {
 	a.settings.Update(func(s *settings.Settings) { s.Shuffle = on })
 }
 
+func (a *App) setNormalize(on bool) {
+	a.settings.Update(func(s *settings.Settings) { s.Normalize = on })
+}
+
+func (a *App) setRadio(on bool) {
+	a.settings.Update(func(s *settings.Settings) { s.Radio = on })
+}
+
 func (a *App) setVolume(v float64) {
 	a.player.SetVolume(v)
 	a.settings.Update(func(s *settings.Settings) { s.Volume = v })
@@ -495,6 +503,8 @@ func (a *App) dialogContent(d dialog) []ui.View {
 			action(a.icons.play, tr("Играть"), tr("Заменит очередь этим треком"), func() { a.closeDialog(); a.playAll(one, 0) }),
 			action(a.icons.playNext, tr("Играть дальше"), tr("Сразу после текущего трека"), func() { a.closeDialog(); a.player.PlayNext(one) }),
 			action(a.icons.note, tr("В конец очереди"), queueHint, func() { a.closeDialog(); a.player.AddToQueue(one) }),
+			action(a.icons.radio, tr("Играть похожие"), tr("Радио: тот же исполнитель и канал"), func() { a.closeDialog(); a.playSimilar(track) }),
+			action(a.icons.send, tr("Переслать себе"), tr("Трек прилетит в «Избранное» Telegram"), func() { a.closeDialog(); a.forwardTrack(track) }),
 			action(likeIcon, likeLabel, likeHint, func() { a.closeDialog(); a.lib.ToggleLike(track) }),
 			action(a.icons.playlistAdd, tr("В плейлист…"), tr("В один из ваших списков"), func() { a.showDialog(dialog{Kind: "playlists", Track: d.Track}) }),
 		}

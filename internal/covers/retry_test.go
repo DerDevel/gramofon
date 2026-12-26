@@ -52,7 +52,7 @@ func (g *flakyThumbGateway) flip() {
 func TestRetryAfterFileAllowsSecondAttempt(t *testing.T) {
 	c, _ := cache.Open(t.TempDir())
 	gw := &flakyThumbGateway{fail: true}
-	s := New(func() tgapi.Gateway { return gw }, c)
+	s := New(func() tgapi.Gateway { return gw }, c, t.TempDir())
 	track := domain.Track{ID: "d9", Title: "Песня", Artist: "Группа"}
 
 	before := s.Get(track, nil) // неудачная попытка: заглушка

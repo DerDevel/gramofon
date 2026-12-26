@@ -12,9 +12,11 @@ import (
 	"image/color"
 	"image/draw"
 	_ "image/jpeg"
-	_ "image/png"
+	"image/png"
 	"math"
 	"os"
+	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -41,6 +43,7 @@ type Service struct {
 	// подключает настоящий Telegram вместо демо.
 	gateway func() tgapi.Gateway
 	cache   *cache.Cache
+	dir     string // найденные обложки на диск: страницы перестройки не дёргают Telegram
 
 	mu       sync.Mutex
 	images   map[string]image.Image // по ключу трека
@@ -48,6 +51,7 @@ type Service struct {
 	loaded   map[string]bool        // настоящая обложка уже искалась
 	attempts map[string]int         // сколько раз настоящую обложку не удалось найти
 	waiters  map[string][]func()    // кого уведомить, когда появится
+	saves    int                    // сколько обложек записано: по нему разреженно чистится диск
 
 	queue   coverQueue        // чего ждать от Telegram — последние запросы первыми
 	latest  map[string]uint64 // номер последнего запроса трека: устаревшие записи очереди отбрасываются
@@ -71,8 +75,15 @@ const (
 	thumbTimeout = 20 * time.Second       // на одну обложку: зависший запрос не должен держать работника
 )
 
-func New(gateway func() tgapi.Gateway, c *cache.Cache) *Service {
-	s := &Service{gateway: gateway, cache: c, images: map[string]image.Image{}, small: map[string]smallCover{},
+// coverKeep — сколько найденных обложек держать на диске: рабочий набор
+// недавних экранов. Переполнивший запас чистится по старшинству.
+const coverKeep = 1024
+
+func New(gateway func() tgapi.Gateway, c *cache.Cache, dir string) *Service {
+	if dir != "" {
+		_ = os.MkdirAll(dir, 0o755)
+	}
+	s := &Service{gateway: gateway, cache: c, dir: dir, images: map[string]image.Image{}, small: map[string]smallCover{},
 		loaded: map[string]bool{}, waiters: map[string][]func(){}, latest: map[string]uint64{}, pending: map[string]bool{}}
 	s.wake = sync.NewCond(&s.mu)
 	for range loaders {
@@ -241,7 +252,10 @@ func (s *Service) load(t domain.Track) {
 			_ = r
 		}
 	}()
-	img := s.fromFile(t)
+	img := s.fromDisk(t)
+	if img == nil {
+		img = s.fromFile(t)
+	}
 	if img == nil {
 		ctx, cancel := context.WithTimeout(context.Background(), thumbTimeout)
 		img = s.fromThumb(ctx, t)
@@ -260,11 +274,84 @@ func (s *Service) load(t domain.Track) {
 	}
 	s.mu.Unlock()
 	if img != nil {
+		s.save(t, img)
 		for _, fn := range waiters {
 			if fn != nil {
 				fn()
 			}
 		}
+	}
+}
+
+// fromDisk — обложка, уже найденная раньше и сохранённая рядом с профилем.
+func (s *Service) fromDisk(t domain.Track) image.Image {
+	if s.dir == "" {
+		return nil
+	}
+	data, err := os.ReadFile(filepath.Join(s.dir, t.ID+".png"))
+	if err != nil {
+		return nil
+	}
+	src, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil
+	}
+	return src // на диске уже готовая обложка со скруглением
+}
+
+// save складывает найденную обложку на диск — через временный файл, чтобы
+// сбоев не было видно на экране; раз в немало записей запас чистится.
+func (s *Service) save(t domain.Track, img image.Image) {
+	s.mu.Lock()
+	s.saves++
+	trim := s.saves%64 == 0
+	dir := s.dir
+	s.mu.Unlock()
+	if dir == "" {
+		return
+	}
+	tmp := filepath.Join(dir, t.ID+".png.new")
+	f, err := os.Create(tmp)
+	if err != nil {
+		return
+	}
+	err = png.Encode(f, img)
+	f.Close()
+	if err != nil {
+		os.Remove(tmp)
+		return
+	}
+	if err := os.Rename(tmp, filepath.Join(dir, t.ID+".png")); err != nil {
+		os.Remove(tmp)
+		return
+	}
+	if trim {
+		s.trim(dir)
+	}
+}
+
+// trim оставляет на диске последние coverKeep обложек, старые удаляет.
+func (s *Service) trim(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	type file struct {
+		name string
+		mod  time.Time
+	}
+	var files []file
+	for _, e := range entries {
+		if info, err := e.Info(); err == nil && filepath.Ext(e.Name()) == ".png" {
+			files = append(files, file{e.Name(), info.ModTime()})
+		}
+	}
+	if len(files) <= coverKeep {
+		return
+	}
+	slices.SortFunc(files, func(a, b file) int { return a.mod.Compare(b.mod) })
+	for _, f := range files[:len(files)-coverKeep] {
+		os.Remove(filepath.Join(dir, f.name)) //nolint:errcheck // уберётся в следующий раз
 	}
 }
 

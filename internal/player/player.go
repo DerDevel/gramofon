@@ -12,6 +12,7 @@ import (
 
 	"gramofon/internal/audio"
 	"gramofon/internal/domain"
+	"gramofon/internal/loudness"
 )
 
 // State — фаза воспроизведения текущего трека.
@@ -88,6 +89,15 @@ func trace(format string, args ...any) {
 	}
 }
 
+// Loudness — измеритель громкости треков для нормализации. Wrap оборачивает
+// поток множителем трека, Measure дозамеряет файл, как только он скачан
+// целиком; оба вызова безопасны при играющем чтении. Файл — минимальный
+// интерфейс пакета loudness: файл кэша плеера отвечает ему структурно.
+type Loudness interface {
+	Wrap(s audio.Stream, id string) audio.Stream
+	Measure(id string, f loudness.File)
+}
+
 // Output — звуковое устройство. SetNext ставит трек, который зазвучит без
 // паузы, когда текущий кончится; без него устройство играет тишину. Когда
 // трек заканчивается — свой или поставленный, — Output вызывает ended.
@@ -114,13 +124,15 @@ type Controller struct {
 
 	mu            sync.Mutex
 	status        Status
-	gen           uint64             // номер текущего запроса на загрузку
-	cancel        context.CancelFunc // отменяет устаревшую загрузку
-	pauseWhenRead bool               // пауза нажата во время загрузки
-	order         order              // порядок перемешивания, пока оно включено
-	next          *prepared          // трек, который зазвучит следующим: готовится заранее
-	fileDone      <-chan struct{}    // закрыт, когда файл текущего трека готов целиком; nil — готов
-	speed         float64            // байт в секунду: с какой скоростью качался последний трек
+	gen           uint64                                                       // номер текущего запроса на загрузку
+	cancel        context.CancelFunc                                           // отменяет устаревшую загрузку
+	pauseWhenRead bool                                                         // пауза нажата во время загрузки
+	order         order                                                        // порядок перемешивания, пока оно включено
+	loudness      Loudness                                                     // нормализация громкости; nil — без неё
+	radio         func(seed domain.Track, queue []domain.Track) []domain.Track // автопродолжение очереди похожими
+	next          *prepared                                                    // трек, который зазвучит следующим: готовится заранее
+	fileDone      <-chan struct{}                                              // закрыт, когда файл текущего трека готов целиком; nil — готов
+	speed         float64                                                      // байт в секунду: с какой скоростью качался последний трек
 	listeners     map[int]func(Status)
 
 	events chan Status
@@ -185,6 +197,10 @@ func (c *Controller) AddToQueue(tracks []domain.Track) { c.insert(tracks, false)
 func (c *Controller) insert(tracks []domain.Track, afterCurrent bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.insertLocked(tracks, afterCurrent)
+}
+
+func (c *Controller) insertLocked(tracks []domain.Track, afterCurrent bool) {
 	if len(tracks) == 0 {
 		return
 	}
@@ -290,6 +306,25 @@ func (c *Controller) SetVolume(v float64) {
 	v = min(max(v, 0), 1)
 	c.output.SetVolume(v)
 	c.update(func(s *Status) { s.Volume = v })
+}
+
+// SetLoudness включает нормализацию громкости: потоки треков обёртываются
+// множителем, скачанные файлы дозамеряются. Повторный вызов со сменой —
+// просто замена измерителя.
+func (c *Controller) SetLoudness(l Loudness) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.loudness = l
+}
+
+// SetRadio ставит поставщика похожих треков: когда очередь проиграна, она
+// продолжается тем, что он вернул (nil — очередь останавливается, как раньше).
+// Провайдер зовётся под замком плеера: он обязан быть быстрым и не звать
+// плеер — только отвечать из памяти.
+func (c *Controller) SetRadio(provider func(seed domain.Track, queue []domain.Track) []domain.Track) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.radio = provider
 }
 
 func (c *Controller) SetRepeat(r Repeat) {
@@ -470,6 +505,9 @@ func (c *Controller) load(ctx context.Context, gen uint64, t domain.Track, p *pr
 		c.fail(gen, t, err) // Open уже закрыл читатель
 		return
 	}
+	if c.loudness != nil {
+		stream = c.loudness.Wrap(stream, t.ID)
+	}
 	if !c.apply(gen, func(s *Status) {
 		c.output.SetSource(stream)
 		s.Duration = max(stream.Len(), 0)
@@ -485,6 +523,9 @@ func (c *Controller) load(ctx context.Context, gen uint64, t domain.Track, p *pr
 		return
 	}
 	c.measure(gen, file, t)
+	if c.loudness != nil && file.Err() == nil {
+		go c.loudness.Measure(t.ID, file) // файл дочитан: меряем громкость в фоне
+	}
 	state := "файл ещё грузится"
 	if c.isDone(file.Done()) {
 		state = "файл готов"
@@ -571,6 +612,9 @@ func (c *Controller) prepare(ctx context.Context, p *prepared, t domain.Track) {
 	if failed {
 		return
 	}
+	if c.loudness != nil {
+		go c.loudness.Measure(p.id, file) // приготовленный трек дозамеряется
+	}
 	r, err := file.Open()
 	if err != nil {
 		return
@@ -578,6 +622,9 @@ func (c *Controller) prepare(ctx context.Context, p *prepared, t domain.Track) {
 	stream, err := c.open(r, t.Duration)
 	if err != nil {
 		return // Open уже закрыл читатель
+	}
+	if c.loudness != nil {
+		stream = c.loudness.Wrap(stream, t.ID)
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -733,6 +780,13 @@ func (c *Controller) ended(e End) {
 		return
 	}
 	i := c.followingLocked()
+	if i < 0 && c.radio != nil && len(s.Queue) > 0 {
+		// Очередь проиграна: продолжаем её похожими треками.
+		if fresh := c.radio(*s.Track, s.Queue); len(fresh) > 0 {
+			c.insertLocked(fresh, false)
+			i = c.followingLocked()
+		}
+	}
 	if i < 0 { // очередь (при перемешивании — раунд) проиграна
 		if len(s.Queue) == 0 {
 			return

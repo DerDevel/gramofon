@@ -101,7 +101,7 @@ func TestRoundCorners(t *testing.T) {
 // заметным при размере 44 px; копия меняется вместе с большой обложкой.
 func TestSmallIsRoundedThumb(t *testing.T) {
 	c, _ := cache.Open(t.TempDir())
-	s := New(func() tgapi.Gateway { return thumbGateway{} }, c)
+	s := New(func() tgapi.Gateway { return thumbGateway{} }, c, t.TempDir())
 	track := domain.Track{ID: "d1", Title: "Волна", Artist: "Кино"}
 	if got := s.Small(track); got != nil {
 		t.Fatal("без Get обложки быть не должно")
@@ -205,7 +205,7 @@ func waitFinished(t *testing.T, g *slowGateway, n int) {
 func TestLoadsAreBounded(t *testing.T) {
 	g := &slowGateway{delay: 20 * time.Millisecond}
 	c, _ := cache.Open(t.TempDir())
-	s := New(func() tgapi.Gateway { return g }, c)
+	s := New(func() tgapi.Gateway { return g }, c, t.TempDir())
 	tracks := wantTracks(12, 0)
 	askAll(s, tracks)
 	askAll(s, tracks) // страница перестроена, пока обложки в пути
@@ -226,7 +226,7 @@ func TestLoadsAreBounded(t *testing.T) {
 func TestLatestRequestsFirst(t *testing.T) {
 	g := &slowGateway{gate: make(chan struct{}), delay: 5 * time.Millisecond}
 	c, _ := cache.Open(t.TempDir())
-	s := New(func() tgapi.Gateway { return g }, c)
+	s := New(func() tgapi.Gateway { return g }, c, t.TempDir())
 	first, second := wantTracks(12, 0), wantTracks(12, 100)
 	askAll(s, first)
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
@@ -323,7 +323,7 @@ func (thumbGateway) Fetch(context.Context, domain.Track, io.WriterAt) error {
 
 func TestGetUpgradesToRealCover(t *testing.T) {
 	c, _ := cache.Open(t.TempDir())
-	s := New(func() tgapi.Gateway { return thumbGateway{} }, c)
+	s := New(func() tgapi.Gateway { return thumbGateway{} }, c, t.TempDir())
 	track := domain.Track{ID: "d1", Title: "Волна", Artist: "Кино"}
 
 	var mu sync.Mutex

@@ -12,6 +12,7 @@ import (
 	"context"
 	"iter"
 	"maps"
+	"math/rand/v2"
 	"slices"
 	"sync"
 	"time"
@@ -196,4 +197,29 @@ func score(tokens []string, t domain.Track) int {
 		s += 2
 	}
 	return s
+}
+
+// Similar — треки «в том же духе», для радио: тот же исполнитель, затем тот
+// же канал, затем случайное по всему индексу. Порядок перемешан; exclude
+// отводит то, что уже в очереди. Всё из памяти — безопасно звать из плеера.
+func (s *Service) Similar(seed domain.Track, exclude func(string) bool, n int) []domain.Track {
+	used := map[string]bool{seed.ID: true}
+	skip := func(id string) bool { return used[id] || exclude(id) }
+	var out []domain.Track
+	add := func(tracks []domain.Track) {
+		for _, t := range tracks {
+			if skip(t.ID) || len(out) >= n {
+				continue
+			}
+			used[t.ID] = true
+			out = append(out, t)
+		}
+	}
+	for _, name := range performers(seed) {
+		add(s.index.ByArtist(name))
+	}
+	add(s.index.Shelf(seed.Source))
+	add(s.index.Random(4*n, exclude))
+	rand.Shuffle(len(out), func(i, j int) { out[i], out[j] = out[j], out[i] })
+	return limit(out, n)
 }

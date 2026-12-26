@@ -49,7 +49,7 @@ func TestArtUpgradedSwitchesWidgetArt(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := &App{
-		covers:   covers.New(func() tgapi.Gateway { return gw }, c),
+		covers:   covers.New(func() tgapi.Gateway { return gw }, c, t.TempDir()),
 		artDir:   dir,
 		artFiles: map[string]string{},
 	}

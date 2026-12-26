@@ -35,6 +35,7 @@ import (
 	"gramofon/internal/domain"
 	"gramofon/internal/hotkeys"
 	"gramofon/internal/library"
+	"gramofon/internal/loudness"
 	"gramofon/internal/player"
 	"gramofon/internal/search"
 	"gramofon/internal/settings"
@@ -179,9 +180,11 @@ type App struct {
 	shown    ui.State[shownRows] // сколько строк списка открыто на странице
 	dialog   ui.State[dialog]
 
-	pageMemo      pageTracks  // музыка открытой страницы; только в потоке интерфейса
-	coversPending atomic.Bool // об обложках уже напомнили — повторное напоминание ждёт таймер
-	closed        atomic.Bool // окно закрыто: отложенные напоминания больше не нужны
+	pageMemo      pageTracks      // музыка открытой страницы; только в потоке интерфейса
+	coversPending atomic.Bool     // об обложках уже напомнили — повторное напоминание ждёт таймер
+	closed        atomic.Bool     // окно закрыто: отложенные напоминания больше не нужны
+	radioOn       atomic.Bool     // очередь продолжается похожими треками (настройка «Радио»)
+	loud          *loudness.Store // множители громкости треков
 
 	pendingUpdate string           // номер свежего релиза, если он новее текущей версии; читает только поток интерфейса
 	indexBusy     ui.State[bool]   // библиотека пополняется выкачкой: точка в шапке
@@ -318,9 +321,17 @@ func Run(opts Options) error {
 	a.gw = tgapi.NewDemo()
 	a.index = search.NewIndex(a.gw, filepath.Join(opts.Dir, "index"))
 	a.search = search.New(a.gw, a.index)
-	a.covers = covers.New(a.gateway, files)
+	a.covers = covers.New(a.gateway, files, filepath.Join(files.Dir(), "covers"))
 	a.player = player.New(fileFetcher{a}, audio.Open, output)
 	defer a.player.Close()
+	// Нормализация громкости: множители живут рядом с настройками и копятся
+	// по мере прослушивания; включённость — из настроек (applySettings).
+	loud := loudness.New(filepath.Join(opts.Dir, "loudness.json"))
+	a.player.SetLoudness(loud)
+	a.loud = loud
+	// Радио: когда очередь проиграна, она продолжается похожими треками из
+	// индекса — только память, никакой сети, поэтому можно из плеера.
+	a.player.SetRadio(a.similarTracks)
 	// Системные комбинации клавиш: своё X-соединение с XGrabKey; нажатия
 	// приходят из любой программы. Дисплея нет (запуск под чистым Wayland) —
 	// управление остаётся в окне и через медиа-клавиши.
@@ -723,9 +734,28 @@ func (a *App) applySettings(s settings.Settings) {
 	a.player.SetShuffle(s.Shuffle)
 	a.cache.SetLimit(cacheLimit(s))
 	a.applyHotkeyBindings(s.Hotkeys)
+	// Радио-поставщик постоянен, включённость читается из настроек на каждый
+	// вызов — смена галочки действует на лету.
+	a.radioOn.Store(s.Radio)
+	if a.loud != nil { // в тестах App собирают без громкости
+		a.loud.SetEnabled(s.Normalize)
+	}
 	if s.Theme != a.lastSettings.Theme || s.Accent != a.lastSettings.Accent || s.Lang != a.lastSettings.Lang {
 		a.app.RequestUpdate()
 	}
+}
+
+// similarTracks — поставщик радио: похожие на играющий трек по индексу.
+// Вызывается плеером из конца очереди; сеть не трогает, только память.
+func (a *App) similarTracks(seed domain.Track, queue []domain.Track) []domain.Track {
+	if !a.radioOn.Load() || a.index.Count() == 0 {
+		return nil
+	}
+	inQueue := make(map[string]bool, len(queue))
+	for _, t := range queue {
+		inQueue[t.ID] = true
+	}
+	return a.search.Similar(seed, func(id string) bool { return inQueue[id] }, 40)
 }
 
 // applyHotkeyBindings приводит захваты менеджера X11 к настройкам; смена
@@ -1310,6 +1340,41 @@ func (a *App) shuffleAll(tracks []domain.Track) {
 	a.player.SetShuffle(true)
 	a.settings.Update(func(s *settings.Settings) { s.Shuffle = true })
 	a.playAll(tracks, 0)
+}
+
+// playSimilar запускает «радио» от трека: он сам и похожие из индекса —
+// те же исполнители и канал. Очередь продолжится похожими сама, если
+// включено радио.
+func (a *App) playSimilar(seed domain.Track) {
+	tracks := a.search.Similar(seed, func(string) bool { return false }, 50)
+	if len(tracks) == 0 {
+		a.showToast(tr("Похожих не нашлось — библиотека ещё собирается"))
+		return
+	}
+	a.shuffleAll(append([]domain.Track{seed}, tracks...))
+}
+
+// forwardTrack пересылает трек в «Избранные сообщения» — сеть в фоне,
+// результат тостом.
+func (a *App) forwardTrack(t domain.Track) {
+	gw := a.gateway()
+	if gw == nil {
+		a.showToast(tr("Нужен вход в Telegram"))
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		err := gw.Forward(ctx, t)
+		a.post(func() {
+			switch {
+			case err != nil:
+				a.showToast(tr("Не удалось переслать: ") + err.Error())
+			default:
+				a.showToast(tr("Трек прилетел в «Избранное»"))
+			}
+		})
+	}()
 }
 
 func (a *App) createPlaylist() {

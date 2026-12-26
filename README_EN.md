@@ -34,7 +34,9 @@ your account over MTProto.
 - **Music from Telegram** — your «Favorites», chats and channels: nothing to set up.
 - **Search across Telegram** — by title and artist; results appear as you type.
 - **No gaps** — the next track is prepared in advance, so transitions are instant.
+- **Volume normalization** — quiet tracks louder, loud ones softer: channels stop jumping in volume (can be disabled in settings).
 - **Shuffle with no repeats** — random order in rounds: a song won't play again until the whole queue has played; «Play next» sounds right after the current track.
+- **Radio** — when the queue has played out, it continues with similar tracks: same artist and channel; «Play similar» lives in any track's menu.
 - **Playback queue** — what's playing and what's next: hearts and one-click track switching.
 - **Playlists and favorites** — your own lists and queue repeat.
 - **Global hotkeys** — assign combinations in settings and control the player from any app: `Ctrl+P`, `Shift+F7` or a single special key like `F9`.
@@ -43,6 +45,7 @@ your account over MTProto.
 - **Shelves your way** — horizontal scrolling by mouse wheel or by dragging (with a direction option).
 - **Updates** — the app notices a fresh GitHub release by itself and offers to open its page; a dot next to the app name glows while the library is still fetching.
 - **Listening broadcast** — the playing track lands in the «music» tab of your Telegram profile (can be disabled in settings).
+- **One-click sharing** — any track lands in Telegram's «Saved Messages» from the track menu.
 - **Desktop integration** — media keys and a media widget with cover art (MPRIS), a launcher with an icon.
 - **Demo mode** — without Telegram API keys: fictional tracks and synthesized audio, just to look around.
 

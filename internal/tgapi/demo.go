@@ -212,6 +212,9 @@ func (d *Demo) Thumb(context.Context, domain.Track) ([]byte, error) { return nil
 // SaveMusic в демо-режиме ничего не транслирует.
 func (d *Demo) SaveMusic(context.Context, domain.Track) error { return nil }
 
+// Forward в демо-режиме всегда удаётся: интерфейс показать можно и без сети.
+func (d *Demo) Forward(context.Context, domain.Track) error { return nil }
+
 // ReportListen в демо-режиме ничего не транслирует.
 func (d *Demo) ReportListen(context.Context, domain.Track, int) error { return nil }
 

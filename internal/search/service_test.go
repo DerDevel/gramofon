@@ -154,3 +154,46 @@ func keys(ts []domain.Track) []string {
 	}
 	return out
 }
+
+// TestSimilar: похожие — сначала тот же исполнитель, затем канал и случайное
+// по индексу; сид и отведённые не попадаются.
+func TestSimilar(t *testing.T) {
+	x := NewIndex(nil, t.TempDir())
+	tracks := []domain.Track{
+		{ID: "seed", Title: "Пачка сигарет", Artist: "Кино", Duration: 4 * time.Minute},
+		{ID: "a1", Title: "Группа крови", Artist: "Кино", Duration: 4 * time.Minute},
+		{ID: "a2", Title: "Звезда по имени Солнце", Artist: "Кино", Duration: 4 * time.Minute},
+		{ID: "b1", Title: "Никогда", Artist: "Пикник", Duration: 4 * time.Minute},
+		{ID: "c1", Title: "Пачка сигарет (кавер)", Artist: "Другие", Duration: 4 * time.Minute},
+	}
+	for i := range tracks {
+		tracks[i].Source = channel
+	}
+	x.mu.Lock()
+	x.shelves[channel.Key()] = &shelf{Source: channel, Tracks: tracks}
+	x.order = append(x.order, channel.Key())
+	x.mu.Unlock()
+
+	svc := New(nil, x)
+	seed := tracks[0]
+	got := svc.Similar(seed, func(string) bool { return false }, 10)
+	ids := keys(got)
+	if slices.Contains(ids, "seed") {
+		t.Errorf("сид не должен попадать в похожие: %v", ids)
+	}
+	if !slices.Contains(ids, "a1") || !slices.Contains(ids, "a2") {
+		t.Errorf("треки исполнителя должны быть в похожих: %v", ids)
+	}
+	seen := map[string]bool{}
+	for _, id := range ids {
+		if seen[id] {
+			t.Errorf("дубль %s: %v", id, ids)
+		}
+		seen[id] = true
+	}
+	// Отведённые из очереди не приходят.
+	got2 := svc.Similar(seed, func(id string) bool { return id == "a1" }, 10)
+	if slices.Contains(keys(got2), "a1") {
+		t.Errorf("отведённый a1 вернулся: %v", keys(got2))
+	}
+}

@@ -90,6 +90,8 @@ type Gateway interface {
 	// SaveMusic добавляет трек во вкладку «музыка» профиля — так в профиле
 	// видно, что играет сейчас.
 	SaveMusic(ctx context.Context, t domain.Track) error
+	// Forward пересылает трек в «Избранные сообщения» — поделиться в один клик.
+	Forward(ctx context.Context, t domain.Track) error
 	// ReportListen сообщает серверу накопленное время прослушивания трека —
 	// трансляция «слушает сейчас».
 	ReportListen(ctx context.Context, t domain.Track, seconds int) error
