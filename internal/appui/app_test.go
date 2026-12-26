@@ -1,7 +1,6 @@
 package appui
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -9,29 +8,7 @@ import (
 	"gramofon/internal/cache"
 	"gramofon/internal/player"
 	"gramofon/internal/settings"
-	"gramofon/internal/tgapi"
 )
-
-// Подсказка на шаге кода говорит, куда смотреть, — по каналу, который выбрал Telegram.
-func TestCodeHint(t *testing.T) {
-	for via, want := range map[tgapi.CodeVia]string{
-		tgapi.CodeApp:        "в вашем приложении",
-		tgapi.CodeSMS:        "по SMS на +37525",
-		tgapi.CodeCall:       "позвонят на +37525",
-		tgapi.CodeFlashCall:  "поступит звонок",
-		tgapi.CodeMissedCall: "2 последние цифры",
-		tgapi.CodeFragment:   "Fragment",
-		tgapi.CodeEmail:      "на почту a@b.c",
-		tgapi.CodeEmailSetup: "задать почту",
-	} {
-		if got := codeHint("+37525", tgapi.CodeInfo{Via: via, Length: 2, Detail: "a@b.c"}); !strings.Contains(got, want) {
-			t.Errorf("канал %v: %q, want …%s…", via, got, want)
-		}
-	}
-	if got := codeHint("+37525", tgapi.CodeInfo{}); !strings.Contains(got, "+37525") {
-		t.Errorf("неизвестный канал: %q — номер должен остаться в подсказке", got)
-	}
-}
 
 // fakeOutput — звуковое устройство, которое запоминает только громкость.
 type fakeOutput struct{ volume float64 }

@@ -100,12 +100,6 @@ func (d *Demo) Tracks() []domain.Track {
 func (d *Demo) Self(context.Context) (string, error) { return "Демо", nil }
 func (d *Demo) Close() error                         { return nil }
 
-func (d *Demo) SendCode(context.Context, string) (CodeInfo, error) { return CodeInfo{}, ErrDemo }
-
-func (d *Demo) ResendCode(context.Context, string, string) (CodeInfo, error) {
-	return CodeInfo{}, ErrDemo
-}
-
 // LoginQR показывает код, неотличимый от настоящего: отсканировать его нельзя,
 // ожидание длится, пока пользователь не уйдёт назад.
 func (d *Demo) LoginQR(ctx context.Context, show func(image.Image) error) error {
@@ -118,9 +112,6 @@ func (d *Demo) LoginQR(ctx context.Context, show func(image.Image) error) error 
 	}
 	<-ctx.Done()
 	return ctx.Err()
-}
-func (d *Demo) SignIn(context.Context, string, string, string) error {
-	return ErrDemo
 }
 func (d *Demo) Password(context.Context, string) error { return ErrDemo }
 func (d *Demo) LogOut(context.Context) error           { return nil }

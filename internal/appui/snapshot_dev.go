@@ -92,18 +92,10 @@ func (a *App) startSnapshots() {
 			a.showToast("Не удалось найти @example_channel: канал с таким именем не найден — проверьте написание")
 		}},
 		{"15-login", func() { a.openTab(TabLogin); a.auth.Set(AuthState{Step: AuthDemo}) }},
-		{"16-login-phone", func() {
-			a.auth.Set(AuthState{Step: AuthPhone, Phone: "+7 900 123-45-67"})
-		}},
-		{"17-login-code", func() {
-			a.auth.Set(AuthState{Step: AuthCode, Phone: "+7 900 123-45-67",
-				Code:  tgapi.CodeInfo{Hash: "x", Via: tgapi.CodeApp, Length: 5, Resend: true},
-				Error: "Код неверен или устарел: проверьте его в сообщении от Telegram — в чате «Telegram» в списке чатов — и попробуйте ещё раз"})
-		}},
-		{"18-login-qr", func() { a.startQR() }}, // демо показывает код, как настоящий
-		{"19-login-password", func() {
+		{"16-login-qr", func() { a.startQR() }}, // демо показывает код, как настоящий
+		{"17-login-password", func() {
 			a.stopQR()
-			a.auth.Set(AuthState{Step: AuthPassword, Phone: "+7 900 123-45-67", Error: "Облачный пароль неверен"})
+			a.auth.Set(AuthState{Step: AuthPassword, Error: "Облачный пароль неверен"})
 		}},
 	}
 	const settle, pause = 900 * time.Millisecond, 500 * time.Millisecond

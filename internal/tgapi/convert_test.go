@@ -166,8 +166,8 @@ func TestDemo(t *testing.T) {
 	if _, err := d.Resolve(ctx, "нет-такого"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Resolve несуществующего: %v", err)
 	}
-	if _, err := d.SendCode(ctx, "+79990000000"); !errors.Is(err, ErrDemo) {
-		t.Errorf("в демо вход должен быть недоступен: %v", err)
+	if err := d.Password(ctx, "пароль"); !errors.Is(err, ErrDemo) {
+		t.Errorf("в демо пароль должен быть недоступен: %v", err)
 	}
 
 	// Демо-файл пишется по частям на свои места — как настоящий из Telegram.

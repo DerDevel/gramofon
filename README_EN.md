@@ -84,10 +84,10 @@ CGO_ENABLED=0 go build -o gramofon ./cmd/gramofon
 2. Provide them either way:
    - in the login window — they will be stored in the settings on your computer;
    - via the `GRAMOFON_API_ID` and `GRAMOFON_API_HASH` environment variables.
-3. Sign in with your phone number (the code arrives in the Telegram app)
-   or via QR code («Settings → Devices → Link Desktop Device» on your phone).
+3. Sign in with the QR code: point your phone's camera at it
+   («Settings → Devices → Link Desktop Device» in the Telegram app).
    If your account has a two-step verification password, the app asks for it
-   right after the code.
+   right after the scan.
 
 The session is saved: you don't sign in again. Without keys the app starts
 in demo mode.

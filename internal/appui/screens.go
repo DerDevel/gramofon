@@ -17,7 +17,6 @@ import (
 	"gramofon/internal/hotkeys"
 	"gramofon/internal/player"
 	"gramofon/internal/settings"
-	"gramofon/internal/tgapi"
 	"gramofon/internal/update"
 )
 
@@ -564,28 +563,74 @@ func smallButton(label string, fn func()) ui.View {
 
 // ---- Вход в Telegram -------------------------------------------------------
 
-// codeHint объясняет, куда смотреть: канал доставки выбирает Telegram.
-func codeHint(phone string, info tgapi.CodeInfo) string {
-	switch info.Via {
-	case tgapi.CodeApp:
-		return tr("Код отправлен сообщением от Telegram в вашем приложении — чат «Telegram» в списке чатов")
-	case tgapi.CodeSMS:
-		return tr("Код отправлен по SMS на ") + phone
-	case tgapi.CodeCall:
-		return tr("Сейчас позвонят на ") + phone + tr(" и продиктуют код")
-	case tgapi.CodeFlashCall:
-		return tr("На ") + phone + tr(" поступит звонок: примите его, код — последние цифры номера")
-	case tgapi.CodeMissedCall:
-		return fmt.Sprintf(tr("Вам позвонят с номера, начинающегося на %s, и сбросят. Код — %s этого номера"),
-			info.Detail, count(info.Length, tr("последняя цифра"), tr("последние цифры"), tr("последних цифр")))
-	case tgapi.CodeFragment:
-		return tr("Код для анонимного номера приходит в Fragment")
-	case tgapi.CodeEmail:
-		return tr("Код отправлен на почту ") + info.Detail
-	case tgapi.CodeEmailSetup:
-		return tr("Telegram просит сначала задать почту для входа — сделайте это в официальном приложении")
+// loginView — вход одним линейным сценарием: ключ приложения (пока его нет) →
+// QR-код → при необходимости облачный пароль. Телефон и код из сообщения не
+// спрашиваются: телефон сам подтверждает вход, сканируя код.
+func (a *App) loginView() ui.View {
+	st := a.auth.Get()
+	primary := func(label string, fn func()) ui.View { return button(label, true, fn) }
+	secondary := func(items ...ui.View) ui.View { return ui.HBox(items...).Spacing(8) }
+
+	type step struct {
+		caption, title, hint string
+		fields               []ui.View
 	}
-	return tr("Код отправлен на ") + phone
+	var s step
+	switch st.Step {
+	case AuthConnecting:
+		s = step{title: tr("Подключаемся к Telegram"), hint: tr("Это займёт несколько секунд")}
+	case AuthQR:
+		s = step{
+			title:  tr("Вход по QR-коду"),
+			hint:   tr("Отсканируйте код в приложении Telegram на телефоне"),
+			fields: []ui.View{qrView(st), centered(button(tr("Показать код заново"), false, a.startQR))},
+		}
+	case AuthPassword:
+		s = step{
+			caption: tr("Почти готово"), title: tr("Облачный пароль"),
+			hint: tr("У аккаунта включена двухфакторная защита"),
+			fields: []ui.View{
+				secretField(&a.password, dropArg(a.enterPassword)),
+				secondary(primary(tr("Продолжить"), a.enterPassword)),
+			},
+		}
+	default: // демо-режим: ключа ещё нет — с него и начинаем
+		s = step{
+			title: tr("Ключ приложения"),
+			hint:  tr("Telegram выдаёт каждому приложению личный ключ. Создайте его один раз на my.telegram.org и вставьте два значения — они останутся только на этом компьютере."),
+			fields: []ui.View{
+				inputField(a.icons.user, tr("api_id — число, например 1234567"), &a.apiID, dropArg(a.saveAPI)),
+				inputField(nil, tr("api_hash — строка с той же страницы"), &a.apiHash, dropArg(a.saveAPI)),
+				secondary(primary(tr("Продолжить"), a.saveAPI)),
+				secondary(
+					button(tr("Открыть my.telegram.org"), false, a.openKeyPage),
+					button(tr("Позже"), false, func() { a.openTab(TabHome) }),
+				),
+			},
+		}
+	}
+
+	text := []ui.View{}
+	if s.caption != "" {
+		text = append(text, ui.Label(s.caption).Style(stCaption))
+	}
+	text = append(text, ui.Label(s.title).Style(stTitle).WrapMode(gui.WrapWordChar),
+		ui.Label(s.hint).Style(stMuted).WrapMode(gui.WrapWordChar))
+
+	fields := s.fields
+	if st.Busy && len(fields) > 0 {
+		fields = fields[:1] // ждём ответ — кнопки убираем
+		fields = append(fields, ui.Label(tr("Ждём ответа Telegram…")).Style(stSmall))
+	}
+	if st.Error != "" {
+		fields = append(fields, a.errorBox(st.Error))
+	}
+	// Значок приложения уже есть в шапке окна; в карточке он отнимал бы высоту,
+	// которой шагу с QR-кодом не хватает на невысоких экранах.
+	card := ui.VBox(append([]ui.View{ui.VBox(text...).Spacing(4).CrossAlign(layout.CrossStretch)}, fields...)...).
+		Spacing(16).CrossAlign(layout.CrossStretch).Style(stCard).Paddings(in(20)).MinWidth(460).MaxWidth(460)
+	return ui.HBox(ui.HBox().MainWeight(1), card, ui.HBox().MainWeight(1)).
+		CrossAlign(layout.CrossCenter).Paddings(in(16))
 }
 
 // errorBox — сообщение об ошибке: значок и текст, который переносится по
@@ -635,112 +680,4 @@ func qrView(st AuthState) ui.View {
 // centered ставит единственный элемент по середине карточки.
 func centered(v ui.View) ui.View {
 	return ui.HBox(ui.HBox().MainWeight(1), v, ui.HBox().MainWeight(1)).CrossAlign(layout.CrossCenter)
-}
-
-// loginView — вход одним линейным сценарием: ключ приложения → номер → код →
-// при необходимости облачный пароль. Ключ спрашивается, только пока его нет
-// (демо-режим). Каждый шаг — одна карточка с одним основным действием; вместо
-// кода из сообщения можно войти по QR-коду.
-func (a *App) loginView() ui.View {
-	st := a.auth.Get()
-	primary := func(label string, fn func()) ui.View { return button(label, true, fn) }
-	secondary := func(items ...ui.View) ui.View { return ui.HBox(items...).Spacing(8) }
-	back := func(to AuthStep) ui.View {
-		return button(tr("Назад"), false, func() { a.stopQR(); a.setAuth(to, nil) })
-	}
-
-	// Когда ключа ещё нет, сценарий начинается с него — нумерация сдвигается.
-	phoneNo, codeNo := 1, 2
-	if a.settings.Get().APIID == 0 {
-		phoneNo, codeNo = 2, 3
-	}
-
-	type step struct {
-		caption, title, hint string
-		fields               []ui.View
-	}
-	var s step
-	switch st.Step {
-	case AuthConnecting:
-		s = step{title: tr("Подключаемся к Telegram"), hint: tr("Это займёт несколько секунд")}
-	case AuthCode:
-		s = step{
-			caption: fmt.Sprintf(tr("Шаг %d"), codeNo), title: tr("Код из Telegram"),
-			hint: codeHint(st.Phone, st.Code),
-			fields: []ui.View{
-				inputField(a.icons.check, "12345", &a.code, dropArg(a.signIn)),
-				secondary(primary(tr("Войти"), a.signIn), back(AuthPhone)),
-			},
-		}
-		// Повтор возможен, только если сервер назвал запасной канал — обычно звонок.
-		if st.Code.Resend {
-			s.fields = append(s.fields, secondary(button(tr("Прислать код ещё раз"), false, a.resendCode)))
-		}
-	case AuthQR:
-		s = step{
-			caption: fmt.Sprintf(tr("Шаг %d"), phoneNo), title: tr("Вход по QR-коду"),
-			hint:   tr("Отсканируйте код в приложении Telegram на телефоне"),
-			fields: []ui.View{qrView(st), centered(back(AuthPhone))},
-		}
-	case AuthPassword:
-		backTo := AuthCode // после QR-кода шага с кодом не было
-		if st.Code.Hash == "" {
-			backTo = AuthPhone
-		}
-		s = step{
-			caption: tr("Почти готово"), title: tr("Облачный пароль"),
-			hint: tr("У аккаунта включена двухфакторная защита"),
-			fields: []ui.View{
-				secretField(&a.password, dropArg(a.enterPassword)),
-				secondary(primary(tr("Продолжить"), a.enterPassword), back(backTo)),
-			},
-		}
-	case AuthPhone:
-		s = step{
-			caption: fmt.Sprintf(tr("Шаг %d"), phoneNo), title: tr("Номер телефона"),
-			hint: tr("В международном формате: +7 900 123-45-67"),
-			fields: []ui.View{
-				inputField(a.icons.user, "+7 900 123-45-67", &a.phone, dropArg(a.sendCode)),
-				secondary(primary(tr("Отправить код"), a.sendCode),
-					// Надёжнее кода: телефон сам подтверждает вход, сообщение искать не нужно.
-					button(tr("Или по QR-коду"), false, a.startQR)),
-			},
-		}
-	default: // демо-режим: ключа ещё нет — с него и начинаем
-		s = step{
-			caption: tr("Шаг 1"), title: tr("Ключ приложения"),
-			hint: tr("Telegram выдаёт каждому приложению личный ключ. Создайте его один раз на my.telegram.org и вставьте два значения — они останутся только на этом компьютере."),
-			fields: []ui.View{
-				inputField(a.icons.user, tr("api_id — число, например 1234567"), &a.apiID, dropArg(a.saveAPI)),
-				inputField(nil, tr("api_hash — строка с той же страницы"), &a.apiHash, dropArg(a.saveAPI)),
-				secondary(primary(tr("Продолжить"), a.saveAPI)),
-				secondary(
-					button(tr("Открыть my.telegram.org"), false, a.openKeyPage),
-					button(tr("Позже"), false, func() { a.openTab(TabHome) }),
-				),
-			},
-		}
-	}
-
-	text := []ui.View{}
-	if s.caption != "" {
-		text = append(text, ui.Label(s.caption).Style(stCaption))
-	}
-	text = append(text, ui.Label(s.title).Style(stTitle).WrapMode(gui.WrapWordChar),
-		ui.Label(s.hint).Style(stMuted).WrapMode(gui.WrapWordChar))
-
-	fields := s.fields
-	if st.Busy && len(fields) > 0 {
-		fields = fields[:1] // ждём ответ — кнопки убираем
-		fields = append(fields, ui.Label(tr("Ждём ответа Telegram…")).Style(stSmall))
-	}
-	if st.Error != "" {
-		fields = append(fields, a.errorBox(st.Error))
-	}
-	// Значок приложения уже есть в шапке окна; в карточке он отнимал бы высоту,
-	// которой шагу с QR-кодом не хватает на невысоких экранах.
-	card := ui.VBox(append([]ui.View{ui.VBox(text...).Spacing(4).CrossAlign(layout.CrossStretch)}, fields...)...).
-		Spacing(16).CrossAlign(layout.CrossStretch).Style(stCard).Paddings(in(20)).MinWidth(460).MaxWidth(460)
-	return ui.HBox(ui.HBox().MainWeight(1), card, ui.HBox().MainWeight(1)).
-		CrossAlign(layout.CrossCenter).Paddings(in(16))
 }

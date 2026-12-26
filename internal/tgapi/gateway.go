@@ -25,42 +25,13 @@ var (
 	ErrDemo           = errors.New("демо-режим: подключите Telegram в настройках")
 )
 
-// CodeVia — канал, которым Telegram отправил код входа; выбирает его сервер.
-type CodeVia int
-
-const (
-	CodeUnknown    CodeVia = iota // канал не распознан
-	CodeApp                       // сообщение от Telegram в приложении
-	CodeSMS                       // SMS на номер
-	CodeCall                      // звонок: код продиктуют
-	CodeFlashCall                 // звонок, который телефон принимает сам
-	CodeMissedCall                // звонок-сброс: код — последние цифры номера
-	CodeFragment                  // анонимный номер Fragment: код приходит в Fragment
-	CodeEmail                     // почта, заданная для входа
-	CodeEmailSetup                // сервер требует сначала задать почту для входа
-)
-
-// CodeInfo — как Telegram отправил код входа.
-type CodeInfo struct {
-	Hash   string
-	Via    CodeVia
-	Length int    // сколько цифр в коде
-	Resend bool   // сервер готов прислать код ещё раз другим каналом
-	Detail string // начало номера, с которого придёт звонок-сброс, либо почта
-}
-
 // Gateway — источник музыки для плеера.
 type Gateway interface {
 	// Self возвращает имя вошедшего пользователя или ErrNotAuthorized.
 	Self(ctx context.Context) (string, error)
-	SendCode(ctx context.Context, phone string) (CodeInfo, error)
-	// ResendCode просит код ещё раз — сервер отправит его следующим каналом.
-	ResendCode(ctx context.Context, phone, hash string) (CodeInfo, error)
 	// LoginQR входит по QR-коду: show получает картинку, вызов ждёт, пока код
 	// отсканируют; ErrPasswordNeeded — нужен облачный пароль.
 	LoginQR(ctx context.Context, show func(image.Image) error) error
-	// SignIn завершает вход по коду; ErrPasswordNeeded — нужен облачный пароль.
-	SignIn(ctx context.Context, phone, code, hash string) error
 	Password(ctx context.Context, password string) error
 	LogOut(ctx context.Context) error
 	// Avatar возвращает фотографию профиля (JPEG) или ErrNoAvatar.

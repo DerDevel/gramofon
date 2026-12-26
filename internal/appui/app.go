@@ -119,9 +119,7 @@ type AuthStep int8
 
 const (
 	AuthConnecting AuthStep = iota // устанавливаем соединение
-	AuthPhone
-	AuthCode
-	AuthQR // ждём, пока код отсканируют телефоном
+	AuthQR                         // ждём, пока код отсканируют телефоном
 	AuthPassword
 	AuthDone
 	AuthDemo // демо-режим: ключа приложения нет, вход начинается с него
@@ -130,9 +128,7 @@ const (
 // AuthState — вход в Telegram.
 type AuthState struct {
 	Step  AuthStep
-	Name  string // вошедший пользователь
-	Phone string
-	Code  tgapi.CodeInfo
+	Name  string      // вошедший пользователь
 	QR    image.Image // код для входа по QR, пока Telegram его готовит — nil
 	Busy  bool
 	Error string
@@ -213,8 +209,8 @@ type App struct {
 	toastAnim  ui.State[float64]
 
 	// Поля ввода: значение живёт в состоянии и читается при отправке.
-	query, sourceQuery, customHex                  ui.State[string]
-	apiID, apiHash, phone, code, password, newList ui.State[string]
+	query, sourceQuery, customHex     ui.State[string]
+	apiID, apiHash, password, newList ui.State[string]
 
 	sources    []domain.Source // диалоги пользователя для диалога «источники»
 	sourcesRev ui.State[int]
@@ -316,7 +312,7 @@ func Run(opts Options) error {
 		toastAnim:    ui.MakeState(1.0),
 		lastSettings: set.Get(),
 	}
-	for _, s := range []*ui.State[string]{&a.query, &a.sourceQuery, &a.catQuery, &a.customHex, &a.apiID, &a.apiHash, &a.phone, &a.code, &a.password, &a.newList} {
+	for _, s := range []*ui.State[string]{&a.query, &a.sourceQuery, &a.catQuery, &a.customHex, &a.apiID, &a.apiHash, &a.password, &a.newList} {
 		*s = ui.MakeState("")
 	}
 	a.sourcesRev = ui.MakeState(0)
@@ -812,10 +808,11 @@ func (a *App) connect() {
 		name, err := gw.Self(ctx)
 		switch {
 		case errors.Is(err, tgapi.ErrNotAuthorized) || ctxExpired(err):
-			state.Step = AuthPhone
+			state.Step = AuthQR
 			a.resetIndex()
 		case err != nil:
-			state.Step, state.Error = AuthPhone, err.Error()
+			state.Step, state.Error = AuthQR, err.Error()
+			a.resetIndex()
 		default:
 			state.Step, state.Name = AuthDone, name
 			a.loadAvatar()
@@ -828,7 +825,11 @@ func (a *App) connect() {
 		a.startIndex()
 		return
 	}
-	// Нужно войти (или ключ не подошёл) — показываем сценарий входа.
+	// Нужно войти (или ключ не подошёл) — показываем сценарий входа; вход
+	// теперь один, по QR-коду: он и начинается сам.
+	if state.Step == AuthQR {
+		a.post(a.startQR)
+	}
 	a.post(func() { a.screen.Set(Screen{Tab: TabLogin}) })
 }
 
@@ -849,56 +850,8 @@ func (a *App) setAuth(step AuthStep, edit func(*AuthState)) {
 // заблокированной, если Telegram не отвечает.
 const authTimeout = 30 * time.Second
 
-// sendCode запрашивает код Telegram; кнопка блокируется до ответа.
-func (a *App) sendCode() {
-	a.stopQR()
-	phone := strings.TrimSpace(a.phone.Peek())
-	if phone == "" {
-		a.setAuth(AuthPhone, func(s *AuthState) { s.Error = tr("Введите номер телефона") })
-		return
-	}
-	a.setAuth(AuthPhone, func(s *AuthState) { s.Busy = true; s.Phone = phone })
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), authTimeout)
-		defer cancel()
-		info, err := a.gateway().SendCode(ctx, phone)
-		a.post(func() {
-			if err != nil {
-				a.setAuth(AuthPhone, func(s *AuthState) { s.Error = tr("Не удалось отправить код: ") + err.Error() })
-				return
-			}
-			a.setAuth(AuthCode, func(s *AuthState) { s.Code = info })
-		})
-	}()
-}
-
-func (a *App) signIn() {
-	st := a.auth.Peek()
-	code := strings.TrimSpace(a.code.Peek())
-	if code == "" {
-		a.setAuth(AuthCode, func(s *AuthState) { s.Error = tr("Введите код") })
-		return
-	}
-	a.setAuth(AuthCode, func(s *AuthState) { s.Busy = true })
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), authTimeout)
-		defer cancel()
-		err := a.gateway().SignIn(ctx, st.Phone, code, st.Code.Hash)
-		a.post(func() {
-			switch {
-			case errors.Is(err, tgapi.ErrPasswordNeeded):
-				a.setAuth(AuthPassword, nil)
-			case err != nil:
-				a.setAuth(AuthCode, func(s *AuthState) { s.Error = err.Error() })
-			default:
-				a.authorized()
-			}
-		})
-	}()
-}
-
 // startQR входит по QR-коду: телефон сканирует его и подтверждает вход, код
-// из сообщения не нужен. Ожидание длится, пока пользователь не уйдёт назад.
+// из сообщения не нужен. Ожидание длится, пока пользователь не уйдёт со входа.
 func (a *App) startQR() {
 	a.stopQR()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -926,7 +879,7 @@ func (a *App) startQR() {
 				a.setAuth(AuthPassword, nil)
 			case errors.Is(err, context.Canceled):
 			case err != nil:
-				a.setAuth(AuthPhone, func(s *AuthState) { s.Error = tr("Вход по QR-коду не удался: ") + err.Error() })
+				a.setAuth(AuthQR, func(s *AuthState) { s.Error = tr("Вход по QR-коду не удался: ") + err.Error() })
 			default:
 				a.authorized()
 			}
@@ -940,28 +893,6 @@ func (a *App) stopQR() {
 		a.qrCancel()
 		a.qrCancel = nil
 	}
-}
-
-// resendCode просит код ещё раз, пока прежний не устарел: Telegram отправит
-// его следующим каналом — если сообщение не дошло, обычно звонком.
-func (a *App) resendCode() {
-	st := a.auth.Peek()
-	a.setAuth(AuthCode, func(s *AuthState) { s.Busy = true })
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), authTimeout)
-		defer cancel()
-		info, err := a.gateway().ResendCode(ctx, st.Phone, st.Code.Hash)
-		a.post(func() {
-			a.code.Set("") // прежний ввод относится к старому коду
-			if err != nil {
-				a.setAuth(AuthCode, func(s *AuthState) {
-					s.Error = tr("Не удалось прислать код ещё раз: ") + err.Error()
-				})
-				return
-			}
-			a.setAuth(AuthCode, func(s *AuthState) { s.Code = info })
-		})
-	}()
 }
 
 func (a *App) enterPassword() {
@@ -994,13 +925,14 @@ func (a *App) authorized() {
 }
 
 // logout выходит из аккаунта: индекс его музыки стирается, а не хранится
-// до следующего входа.
+// до следующего входа; вход начинается заново — сразу с QR-кода.
 func (a *App) logout() {
 	go func() {
 		a.gateway().LogOut(context.Background())
 		a.resetIndex()
 		a.post(func() {
-			a.setAuth(AuthPhone, func(s *AuthState) { s.Name = "" })
+			a.setAuth(AuthQR, func(s *AuthState) { s.Name = "" })
+			a.startQR()
 			a.screen.Set(Screen{Tab: TabLogin})
 		})
 	}()
