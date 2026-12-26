@@ -170,11 +170,15 @@ func (a *App) libraryView() ui.View {
 	pg := a.screen.Get().Page
 	a.homeData.Get() // страницы каналов и подборок следуют за индексом
 	title, hint, tracks, more := tr("Любимое"), "", a.lib.Liked(), false
+	// kind — надпись над названием: что открыто. Вместе с названием (32/700)
+	// и счётчиком это фирменный замок «подпись — заголовок»: страница читается
+	// сверху вниз, а не одним текстом.
+	kind := tr("Подборка")
 	switch pg.Kind {
 	case PageRecent:
-		title, tracks = tr("Недавние"), a.lib.Recent()
+		title, tracks, kind = tr("Недавние"), a.lib.Recent(), tr("История")
 	case PagePlaylist:
-		title = tr("Плейлист")
+		title, kind = tr("Плейлист"), tr("Плейлист")
 		if p, ok := a.lib.Playlist(pg.ID); ok {
 			title, tracks = p.Name, a.lib.Tracks(p.TrackIDs)
 		} else {
@@ -183,6 +187,7 @@ func (a *App) libraryView() ui.View {
 	case PageSource, PageArtist, PageMood:
 		tracks, more = a.indexTracks(pg)
 		title = tr(pg.ID) // у настроений идентификатор — русское название, его и переводим
+		kind = map[PageKind]string{PageSource: tr("Канал"), PageArtist: tr("Исполнитель"), PageMood: tr("Настроение")}[pg.Kind]
 		if pg.Kind == PageSource {
 			title = pg.Source.Title
 		}
@@ -198,8 +203,9 @@ func (a *App) libraryView() ui.View {
 	head := ui.HBox(
 		a.pgTile(pg),
 		ui.VBox(
+			ui.Label(kind).Style(stCaption),
 			ui.Label(title).Style(stTitle).WrapMode(gui.WrapWordChar),
-			ui.Label(hint).Style(stMuted).WrapMode(gui.WrapWordChar),
+			ui.Label(hint).Style(stSmall),
 			ui.HBox(
 				button(tr("Играть"), true, func() { a.playAll(tracks, 0) }),
 				button(tr("Перемешать"), false, func() { a.shuffleAll(tracks) }),

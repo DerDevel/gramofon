@@ -109,9 +109,8 @@ var en = map[string]string{
 	"Ещё": "More",
 
 	// Диалог очереди.
-	"Очередь пуста":                "The queue is empty",
-	"Очередь воспроизведения · %d": "Playback queue · %d",
-	"Строки %d–%d из %d — при прокрутке подгрузятся соседние": "Rows %d–%d of %d — scrolling loads the neighbors",
+	"Очередь пуста": "The queue is empty",
+	" · строки %d–%d — при прокрутке подгрузятся соседние": " · rows %d–%d — scrolling loads the neighbors",
 
 	// Диалоги плейлистов.
 	"Добавить в плейлист": "Add to playlist",
@@ -190,6 +189,10 @@ var en = map[string]string{
 	"Нажмите «⋯» у трека и выберите «В плейлист» или «В избранное».": "Press «⋯» on a track and choose «Add to playlist» or «Add to favorites».",
 	"Плейлист":        "Playlist",
 	"Плейлист удалён": "Playlist deleted",
+	"Подборка":        "Collection",
+	"История":         "History",
+	"Канал":           "Channel",
+	"Исполнитель":     "Artist",
 
 	// Настройки.
 	"Системная": "System",

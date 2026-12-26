@@ -344,6 +344,18 @@ func TestGetUpgradesToRealCover(t *testing.T) {
 	if got := s.Get(track, nil); got == first {
 		t.Fatal("настоящая обложка должна заменить генерируемую")
 	}
+	// Уведомления приходят из горутин и могут отстать от смены обложки —
+	// на загруженной машине особенно; ждём их, а не проверяем мгновенно.
+	deadline = time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		ready := ready
+		mu.Unlock()
+		if ready == 2 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	if ready != 2 {

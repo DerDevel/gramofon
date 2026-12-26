@@ -266,6 +266,7 @@ type rowButtonView struct {
 	ui.ViewBase[rowButtonView]
 	child   ui.View
 	onClick func()
+	onHover func(bool) // курсор пришёл на строку или ушёл с неё
 	padding geometry.Insets
 }
 
@@ -273,7 +274,9 @@ type rowButtonView struct {
 // заново при каждой сборке, и замыкание клика должно видеть свежий обработчик.
 type rowButtonState struct {
 	onClick func()
+	onHover func(bool)
 	click   signal.Handle
+	hover   signal.Handle
 }
 
 func rowButton() *rowButtonView {
@@ -292,6 +295,13 @@ func (v *rowButtonView) OnClick(fn func()) *rowButtonView {
 	return v
 }
 
+// OnHover — курсор над строкой: строка меню так сообщает бегущему тексту,
+// что его читают, — наведением считается вся строка, включая значок.
+func (v *rowButtonView) OnHover(fn func(bool)) *rowButtonView {
+	v.onHover = fn
+	return v
+}
+
 func (v *rowButtonView) Paddings(padding geometry.Insets) *rowButtonView {
 	v.padding = padding
 	return v
@@ -306,20 +316,34 @@ func (*rowButtonView) Mount(ctx ui.BuildContext) gui.Widget {
 			st.onClick()
 		}
 	})
+	motion := gui.NewMotionEventController()
+	st.hover = motion.ConnectContainsHover(func(hover bool) {
+		if st.onHover != nil {
+			st.onHover(hover)
+		}
+	})
+	b.AddEventController(motion)
 	ctx.SetState(st)
 	return b
 }
 
 func (v *rowButtonView) Update(ctx ui.BuildContext, widget gui.Widget) {
 	b := widget.(*gui.Button)
-	ctx.State().(*rowButtonState).onClick = v.onClick
+	st := ctx.State().(*rowButtonState)
+	st.onClick, st.onHover = v.onClick, v.onHover
 	b.SetPadding(v.padding)
 	ctx.UpdateChild(b, v.child)
 }
 
 func (*rowButtonView) Unmount(ctx ui.BuildContext, _ gui.Widget) {
-	if st, _ := ctx.State().(*rowButtonState); st != nil && st.click != nil {
-		st.click.Disconnect()
+	st, _ := ctx.State().(*rowButtonState)
+	if st == nil {
+		return
+	}
+	for _, handle := range []signal.Handle{st.click, st.hover} {
+		if handle != nil {
+			handle.Disconnect()
+		}
 	}
 }
 
@@ -476,11 +500,20 @@ func (a *App) trackRow(t domain.Track, current bool, onPlay func()) ui.View {
 		a.iconButton(heart, iconSize, 36, heartStyle, tr("В избранное"), func() { a.lib.ToggleLike(t) }),
 		a.iconButton(a.icons.more, iconSize, 36, stIcon, tr("Ещё"), func() { a.openTrackMenu(t) }),
 	)
-	return wui.ListRow(t.DisplayTitle()).Subtitle(t.DisplayArtist()).
-		Prefix(a.cover(t, 44)).
+	return wui.ListRow("").
+		// Текстовый блок растянут на всю ширину строки: хвост (длительность,
+		// кнопки) стоит у правого края и при коротком названии.
+		Prefix(stretch(ui.HBox(a.cover(t, 44), a.trackText(t)).Spacing(12).CrossAlign(layout.CrossCenter))).
 		Suffix(ui.HBox(suffix...).Spacing(2).CrossAlign(layout.CrossCenter)).
 		Activatable(true).OnActivate(onPlay).FocusOnPointer(false). // фокус по клику — см. plainButton
-		Paddings(geometry.Insets{Left: 8, Right: 6, Top: 6, Bottom: 6}).Spacing(12).Style(rowStyle(current))
+		Paddings(geometry.Insets{Left: 8, Right: 6, Top: 4, Bottom: 4}).Spacing(12).Style(rowStyle(current))
+}
+
+// trackText — название и исполнитель строки трека: по одной строке, длинные
+// уезжают влево, пока курсор над текстом. Исполнитель мельче и приглушён —
+// строка читается от названия.
+func (a *App) trackText(t domain.Track) ui.View {
+	return a.marquee(line(t.DisplayTitle(), stRowTitle), line(t.DisplayArtist(), stRowHint)).MainWeight(1)
 }
 
 // listStep — сколько строк списка собирается сразу; следующие добавляются,

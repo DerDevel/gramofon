@@ -144,8 +144,9 @@ func (a *App) cycleTheme() {
 
 // rail — левая колонка: подборки, плейлисты и каналы пользователя; аккаунт
 // всегда внизу, остальное прокручивается. Значки всех пунктов стоят на одной
-// линии с заголовками разделов, названия — тоже: колонка читается как список.
-// Активный пункт — чернильный текст и акцентный значок-маркер.
+// линии, названия — тоже: колонка читается как список, а разделы в ней
+// открывают заголовки-бровки с оранжевым маркером. Активный пункт — чернильный
+// текст и акцентный значок-маркер.
 func (a *App) rail(t Theme) ui.View {
 	screen := a.screen.Get()
 	item := func(icon *svg.Source, label string, active bool, fn func()) ui.View {
@@ -153,10 +154,11 @@ func (a *App) rail(t Theme) ui.View {
 		if active {
 			ink, textStyle = stRailIconOn, stRailTextActive
 		}
-		// MainWeight у названия отдаёт ему оставшуюся ширину: длинное
-		// переносится на вторую строку, а не уезжает на экран.
-		return rowButton().Content(ui.HBox(ui.Icon(icon).Size(iconSize).Style(ink), railLabel(label, textStyle)).
-			Spacing(12).CrossAlign(layout.CrossCenter)).Style(stRailItem).
+		// Название — бегущая строка: длинное не переносится на вторую строку,
+		// а уезжает влево, пока курсор над пунктом.
+		text := a.marquee(line(label, textStyle)).ofRow().MainWeight(1)
+		return rowButton().Content(ui.HBox(ui.Icon(icon).Size(iconSize).Style(ink), text).
+			Spacing(12).CrossAlign(layout.CrossCenter)).Style(stRailItem).OnHover(text.setHover).
 			FocusOnPointer(false).Paddings(geometry.Insets{Left: 12, Right: 12, Top: 8, Bottom: 8}).OnClick(fn)
 	}
 	on := func(pg Page) bool {
@@ -164,19 +166,19 @@ func (a *App) rail(t Theme) ui.View {
 			screen.Page.Source.Key() == pg.Source.Key()
 	}
 	heading := func(title, tip string, fn func()) ui.View {
-		return ui.HBox(ui.Label(title).Style(stRailLabel), ui.HBox().MainWeight(1),
+		return ui.HBox(sectionMark(title), ui.HBox().MainWeight(1),
 			a.iconButton(a.icons.plus, iconSize, 32, stIcon, tip, fn)).
-			Spacing(8).CrossAlign(layout.CrossCenter).Paddings(geometry.Insets{Left: 12, Top: 16, Bottom: 4})
+			Spacing(8).CrossAlign(layout.CrossCenter).Paddings(geometry.Insets{Left: 1, Top: 16, Bottom: 4})
 	}
 	rows := []ui.View{
-		padded(ui.Label(tr("ПОДБОРКИ")).Style(stRailLabel), geometry.Insets{Left: 12, Bottom: 6}),
+		padded(sectionMark(tr("ПОДБОРКИ")), geometry.Insets{Left: 1, Bottom: 6}),
 		item(a.icons.heart, tr("Любимое"), on(Page{Kind: PageLiked}), func() { a.openPage(Page{Kind: PageLiked}) }),
 		item(a.icons.clock, tr("Недавние"), on(Page{Kind: PageRecent}), func() { a.openPage(Page{Kind: PageRecent}) }),
 		heading(tr("ПЛЕЙЛИСТЫ"), tr("Новый плейлист"), a.promptPlaylist),
 	}
 	playlists := a.libData.Get().Playlists
 	if len(playlists) == 0 {
-		rows = append(rows, padded(ui.Label(tr("Пока нет плейлистов")).Style(stSmall), geometry.Insets{Left: 12}))
+		rows = append(rows, padded(ui.Label(tr("Пока нет плейлистов")).Style(stMenuHint), geometry.Insets{Left: 12}))
 	}
 	for _, p := range playlists {
 		rows = append(rows, item(a.icons.note, p.Name, on(Page{Kind: PagePlaylist, ID: p.ID}),
@@ -216,18 +218,22 @@ func (a *App) accountItem() ui.View {
 	if name == "" {
 		name = tr("Аккаунт Telegram")
 	}
-	return rowButton().Content(ui.HBox(a.avatarPicture(34), railLabel(name, stRailText)).
-		Spacing(12).CrossAlign(layout.CrossCenter)).Style(stRailItem).
+	text := a.marquee(line(name, stRailText)).ofRow().MainWeight(1)
+	return rowButton().Content(ui.HBox(a.avatarPicture(34), text).Spacing(12).CrossAlign(layout.CrossCenter)).
+		Style(stRailItem).OnHover(text.setHover).
 		FocusOnPointer(false).Paddings(geometry.Insets{Left: 12, Right: 12, Top: 8, Bottom: 8}).
 		OnClick(func() { a.openTab(TabSettings) })
 }
 
-// railLabel — название в строке колонки. MainWeight отдаёт ему оставшуюся
-// ширину, длинное переносится на вторую строку, ещё более длинное получает
-// многоточие: срезанное краем, оно выглядело недописанным.
-func railLabel(text, style string) *ui.LabelView {
-	return ui.Label(fitText(text, railTextWidth, railTextSize, 2)).Style(style).
-		WrapMode(gui.WrapWordChar).Tooltip(text).MainWeight(1)
+// sectionMark — заголовок раздела в колонке и в меню: фирменный замок бровки
+// (оранжевый маркер и разреженная заглавная подпись), компактнее, чем на
+// главной, — там бровка открывает экран, здесь делит список. Маркер стоит в
+// поле слева, подпись — на одной линии со значками пунктов.
+func sectionMark(title string) ui.View {
+	return ui.HBox(
+		ui.HBox().Style(stAccentBar).MinSize(3, 14).MaxSize(3, 14),
+		ui.Label(strings.ToUpper(title)).Style(stRailLabel),
+	).Spacing(8).CrossAlign(layout.CrossCenter)
 }
 
 // avatarPicture — круглая фотография профиля; пока её нет или она не
@@ -274,12 +280,12 @@ func (a *App) playerBar(t Theme) ui.View {
 		// Название и исполнитель — по одной строке, и текстовый блок —
 		// весовой: он забирает остаток блока, а кнопки-фиксированные (обложка,
 		// сердце) остаются на месте при любой длине названия.
-		const trackText = 300 - 52 - 34 - 2*12
 		left = ui.HBox(
 			a.cover(*track, 52),
-			ui.VBox(ui.Label(fitText(track.DisplayTitle(), trackText, 14, 1)).Style(stBodyBold).Tooltip(track.DisplayTitle()),
-				ui.Label(fitText(track.DisplayArtist(), trackText, 12, 1)).Style(stSmall).Tooltip(track.DisplayArtist())).
-				Spacing(2).MainWeight(1),
+			ui.VBox(
+				a.marquee(line(track.DisplayTitle(), stBodyBold)),
+				a.marquee(line(track.DisplayArtist(), stMenuHint)),
+			).Spacing(2).MainWeight(1),
 			a.iconButton(heart, iconSize, 36, heartStyle, tr("В избранное"), func() { a.lib.ToggleLike(*track) }),
 		).Spacing(12).CrossAlign(layout.CrossCenter).MinWidth(300).MaxWidth(300)
 	}
@@ -419,11 +425,18 @@ func (a *App) dialogLayer() ui.View {
 	if d.Kind == "catalog" {
 		wMin, wMax = dialogCatalogWidth-20, dialogCatalogWidth
 	}
-	panel := ui.VBox(a.dialogContent(d)...).Spacing(8).CrossAlign(layout.CrossStretch).
-		Style(stDialog).Paddings(in(20)).MinWidth(wMin).MaxWidth(wMax)
-	// Панель лежит в рамке с верхним отступом. Рамка центрирована, и когда
-	// отступ тает, панель поднимается на половину dialogTravel.
-	box := ui.VBox(panel).Paddings(geometry.Insets{Top: float32((1 - p) * dialogTravel)})
+	// Содержимое — колонка, где последняя строка (лента) уступает, когда панели
+	// не хватает высоты: панель центрируется и ни при каком окне не уходит за
+	// его края. Вес нужен только для уступки: на свободное место колонка не
+	// растёт, panelView меряет детей по содержимому.
+	panel := ui.VBox(dialogPanel(8, a.dialogContent(d)...).MainWeight(1)).
+		Style(stDialog).Paddings(in(20)).MinWidth(wMin).MaxWidth(wMax).MainWeight(1)
+	// Панель лежит в рамке с полями до краёв окна и верхним отступом. Рамка
+	// центрирована, и когда отступ тает, панель поднимается на половину
+	// dialogTravel.
+	box := ui.VBox(panel).Paddings(geometry.Insets{
+		Top: float32((1-p)*dialogTravel) + dialogMargin, Bottom: dialogMargin, Left: dialogMargin, Right: dialogMargin,
+	})
 	// В тёмной теме вуаль темнее: лёгкое затемнение на почти чёрном фоне не видно.
 	strength := 0.3
 	if a.theme.Peek().Dark {
@@ -441,23 +454,36 @@ func (a *App) dialogLayer() ui.View {
 // dialogTravel — начальный отступ рамки панели; видимый подъём — половина.
 const dialogTravel = 28
 
-// dialogText — ширина текста в панели меню: предел панели минус её поля и
-// поля строки. По нему названия подгоняются под строку.
-const dialogText = 420 - 2*20 - 2*12 - 18 - 14
+// dialogMargin — поля между панелью диалога и краями окна.
+const dialogMargin = 24
 
-// dialogTextQueue — то же для широкой панели очереди (×2,5).
-const dialogTextQueue = 1050 - 2*20 - 2*12 - 18 - 14
+// dialogCatalogWidth — ширина панели каталога каналов: названия каналов и
+// подписчики читаются в одну строку.
+const dialogCatalogWidth = 560
 
-// dialogCatalogWidth — ширина панели каталога каналов; dialogTextCatalog —
-// ширина текста её строк (минус поля, полоса прокрутки, значок и отступ).
-const (
-	dialogCatalogWidth = 560
-	dialogTextCatalog  = dialogCatalogWidth - 2*20 - 2*12 - 8 - 20 - 16
-)
+// dialogScroll — лента меню: сворачивается до содержимого, пока оно короткое,
+// и не растёт выше limit (0 — предела нет; окно само уступает место через
+// dialogPanel).
+func dialogScroll(content ui.View, limit float32) *ui.ScrollViewView {
+	if limit > 0 {
+		return ui.ScrollView(content).Direction(ui.ScrollVertical).MaxHeight(limit).
+			VScrollBarOptions(ui.ScrollBarOptions{Thickness: 8, ThumbThickness: 4})
+	}
+	return ui.ScrollView(content).Direction(ui.ScrollVertical).
+		VScrollBarOptions(ui.ScrollBarOptions{Thickness: 8, ThumbThickness: 4})
+}
 
-// dialogContent — всплывающие меню. Все они сложены из строк одного вида:
-// значок в одной колонке, за ним название и пояснение — меню читается сверху
-// вниз. Заголовки и поля отступают на ту же линию, что и значки.
+// dialogRows — содержимое меню, которое может не поместиться в окно: колонка
+// строк в ленте.
+func dialogRows(rows []ui.View) ui.View {
+	return dialogScroll(ui.VBox(rows...).Spacing(8).CrossAlign(layout.CrossStretch), 0)
+}
+
+// dialogContent — всплывающие меню. Ступени во всех одни: заголовок панели
+// (18/700), разделы — бровка с оранжевым маркером, пункты — значок и название
+// обычным весом с мелким пояснением. Заголовки и поля отступают на ту же
+// линию, что и значки; между частями меню — волосок. Названия и пояснения — по
+// одной строке: длинные уезжают влево под курсором (см. marquee).
 func (a *App) dialogContent(d dialog) []ui.View {
 	action, heading := a.menuRow, a.menuHeading
 	switch d.Kind {
@@ -468,9 +494,9 @@ func (a *App) dialogContent(d dialog) []ui.View {
 		zone := a.captureZone(a.hotkeyCapture)
 		return []ui.View{
 			ui.VBox(
-				ui.Label(fitText(tr("Нажмите сочетание клавиш…"), dialogText, 14, 2)).Style(stBodyBold).WrapMode(gui.WrapWordChar),
+				ui.Label(tr("Нажмите сочетание клавиш…")).Style(stBodyBold).WrapMode(gui.WrapWordChar),
 				zone,
-				padded(ui.Label(tr("Esc — отмена")).Style(stMuted), geometry.Insets{Left: 12, Bottom: 6}),
+				padded(ui.Label(tr("Esc — отмена")).Style(stMenuHint), geometry.Insets{Left: 12, Bottom: 6}),
 			).Spacing(10).Paddings(geometry.Insets{Left: 12, Right: 12, Top: 8, Bottom: 8}),
 		}
 	case "menu":
@@ -480,26 +506,29 @@ func (a *App) dialogContent(d dialog) []ui.View {
 			likeLabel, likeIcon, likeHint = tr("Убрать из любимого"), a.icons.heartFilled, tr("Пропадёт из раздела «Любимое»")
 		}
 		one := []domain.Track{track}
-		// У каждой строки есть пояснение: строки получаются одной высоты, и
-		// «Играть», «Играть дальше» и «В конец очереди» различаются с первого взгляда.
-		// При перемешивании порядок очереди случайный — пояснения это учитывают.
+		// У каждой строки есть пояснение: «Играть», «Играть дальше» и «В конец
+		// очереди» различаются с первого взгляда. При перемешивании порядок
+		// очереди случайный — пояснения это учитывают.
 		queueHint := tr("После всех треков в очереди")
 		if a.status.Peek().Shuffle {
 			queueHint = tr("В случайном порядке среди ещё не прозвучавших")
 		}
-		return []ui.View{
-			ui.VBox(
-				ui.Label(fitText(track.DisplayTitle(), dialogText, 14, 2)).Style(stBodyBold).WrapMode(gui.WrapWordChar),
-				ui.Label(fitText(track.DisplayArtist(), dialogText, 12, 1)).Style(stSmall),
-			).Spacing(2).Paddings(geometry.Insets{Left: 12, Right: 12, Top: 8, Bottom: 8}),
+		// О треке — заголовок, отделяется от действий волоском; дальше
+		// действия группами: очередь, радио, «сохранить и отправить». Всё
+		// меню — в ленте: в низком окне панель не должна уходить за его края.
+		return []ui.View{dialogRows([]ui.View{
+			ui.VBox(a.trackText(track)).Paddings(geometry.Insets{Left: 12, Right: 12, Top: 4, Bottom: 8}),
+			menuRule(),
 			action(a.icons.play, tr("Играть"), tr("Заменит очередь этим треком"), func() { a.closeDialog(); a.playAll(one, 0) }),
 			action(a.icons.playNext, tr("Играть дальше"), tr("Сразу после текущего трека"), func() { a.closeDialog(); a.player.PlayNext(one) }),
 			action(a.icons.note, tr("В конец очереди"), queueHint, func() { a.closeDialog(); a.player.AddToQueue(one) }),
+			menuRule(),
 			action(a.icons.radio, tr("Играть похожие"), tr("Радио: тот же исполнитель и канал"), func() { a.closeDialog(); a.playSimilar(track) }),
+			menuRule(),
 			action(a.icons.send, tr("Переслать себе"), tr("Трек прилетит в «Избранное» Telegram"), func() { a.closeDialog(); a.forwardTrack(track) }),
 			action(likeIcon, likeLabel, likeHint, func() { a.closeDialog(); a.lib.ToggleLike(track) }),
 			action(a.icons.playlistAdd, tr("В плейлист…"), tr("В один из ваших списков"), func() { a.showDialog(dialog{Kind: "playlists", Track: d.Track}) }),
-		}
+		})}
 	case "queue":
 		a.queueRev.Get() // окно строк расширяется прокруткой
 		a.libData.Get()  // сердечки строк следуют за «Любимым»
@@ -523,26 +552,27 @@ func (a *App) dialogContent(d dialog) []ui.View {
 				a.iconButton(heart, iconSize, 36, heartStyle, tr("В избранное"), func() { a.lib.ToggleLike(t) }),
 				a.iconButton(a.icons.more, iconSize, 36, stIcon, tr("Ещё"), func() { a.openTrackMenu(t) }),
 			)
-			list = append(list, wui.ListRow(fitText(t.DisplayTitle(), dialogTextQueue, 16, 1)).
-				Subtitle(t.DisplayArtist()).
-				Prefix(a.cover(t, 44)).
+			list = append(list, wui.ListRow("").
+				Prefix(stretch(ui.HBox(a.cover(t, 44), a.trackText(t)).Spacing(12).CrossAlign(layout.CrossCenter))).
 				Suffix(ui.HBox(tail...).Spacing(2).CrossAlign(layout.CrossCenter)).
 				Activatable(true).OnActivate(func() { a.closeDialog(); a.playQueueAt(i) }).FocusOnPointer(false).
 				Spacing(12).Style(rowStyle(current)).MinHeight(48).
-				Paddings(geometry.Insets{Left: 12, Right: 12, Top: 6, Bottom: 6}))
+				Paddings(geometry.Insets{Left: 12, Right: 12, Top: 4, Bottom: 4}))
 		}
-		// Лента с пределом высоты: сама панель не должна вырастать выше окна.
-		// Идентификатор нужен наблюдателю краёв (watchQueue).
+		// Лента с пределом высоты: длинная очередь не вытягивает панель на всё
+		// окно. Идентификатор нужен наблюдателю краёв (watchQueue). Пояснение
+		// об окне строк стоит под заголовком: лента всегда последняя — ей
+		// колонка панели уступает место.
+		queueNote := count(len(a.queueTracks), tr("трек"), tr("трека"), tr("треков"))
+		if a.queueFrom > 0 || a.queueTo < len(a.queueTracks) {
+			queueNote += fmt.Sprintf(tr(" · строки %d–%d — при прокрутке подгрузятся соседние"), a.queueFrom+1, a.queueTo)
+		}
 		rows := []ui.View{
-			heading(fmt.Sprintf(tr("Очередь воспроизведения · %d"), len(a.queueTracks))),
+			heading(tr("Очередь воспроизведения")),
+			padded(ui.Label(queueNote).Style(stMenuHint), geometry.Insets{Left: 12, Top: 0, Bottom: 8}),
 			ui.ScrollView(ui.VBox(list...).Spacing(2).CrossAlign(layout.CrossStretch)).ID(queueScrollID).
 				Direction(ui.ScrollVertical).MaxHeight(430).
 				VScrollBarOptions(ui.ScrollBarOptions{Thickness: 8, ThumbThickness: 4}),
-		}
-		if a.queueFrom > 0 || a.queueTo < len(a.queueTracks) {
-			rows = append(rows, padded(ui.Label(fmt.Sprintf(tr("Строки %d–%d из %d — при прокрутке подгрузятся соседние"),
-				a.queueFrom+1, a.queueTo, len(a.queueTracks))).Style(stSmall),
-				geometry.Insets{Left: 12, Top: 2, Bottom: 4}))
 		}
 		return rows
 	case "playlists":
@@ -554,7 +584,8 @@ func (a *App) dialogContent(d dialog) []ui.View {
 		for _, p := range a.libData.Get().Playlists {
 			rows = append(rows, action(a.icons.note, p.Name, "", func() { a.closeDialog(); a.lib.AddToPlaylist(p.ID, one) }))
 		}
-		return append(rows, action(a.icons.plus, tr("Новый плейлист…"), "", a.promptPlaylist))
+		rows = append(rows, action(a.icons.plus, tr("Новый плейлист…"), "", a.promptPlaylist))
+		return []ui.View{dialogRows(rows)}
 	case "new-playlist":
 		create := func() { a.createPlaylist(); a.closeDialog() }
 		return []ui.View{
@@ -565,10 +596,12 @@ func (a *App) dialogContent(d dialog) []ui.View {
 			ui.HBox(ui.HBox().MainWeight(1), button(tr("Создать"), true, create)),
 		}
 	case "sources":
-		rows := []ui.View{
+		// Шапка закреплена, диалоги аккаунта под ней прокручиваются: их у
+		// аккаунта бывает больше сотни.
+		head := []ui.View{
 			heading(tr("Добавить каналы")),
-			padded(ui.Label(tr("Музыка канала попадает в поиск и на главную.")).Style(stSmall).
-				WrapMode(gui.WrapWordChar).MainWeight(1), geometry.Insets{Left: 12, Right: 12, Bottom: 12}),
+			padded(ui.Label(tr("Музыка канала попадает в поиск и на главную.")).Style(stMenuHint).
+				WrapMode(gui.WrapWordChar).MainWeight(1), geometry.Insets{Left: 12, Right: 12, Bottom: 4}),
 			ui.HBox(
 				inputField(a.icons.at, tr("@username канала"), &a.sourceQuery, dropArg(a.addSourceByName)).MainWeight(1),
 				button(tr("Добавить"), false, a.addSourceByName),
@@ -580,46 +613,57 @@ func (a *App) dialogContent(d dialog) []ui.View {
 		// каналы, которых нет в диалогах аккаунта. Строка собирается отдельно:
 		// каталог грузится порциями, и список диалогов не должен перестраиваться
 		// под каждую порцию.
-		rows = append(rows, ui.Build(a.catalogEntry))
+		head = append(head, ui.Build(a.catalogEntry))
+		list := []ui.View{}
 		if len(a.sources) > 0 {
-			rows = append(rows, heading(tr("Ваши диалоги")))
+			list = append(list, padded(sectionMark(tr("Ваши диалоги")), geometry.Insets{Left: 1, Top: 8, Bottom: 4}))
 		}
 		if len(a.sources) == 0 {
-			rows = append(rows, padded(ui.Label(tr("Загружаем диалоги…")).Style(stMuted), geometry.Insets{Left: 12}))
+			list = append(list, padded(ui.Label(tr("Загружаем диалоги…")).Style(stMenuHint), geometry.Insets{Left: 12, Top: 8}))
 		}
 		for _, s := range a.sources {
 			icon, hint := a.icons.plus, ""
 			if added[s.Key()] {
 				icon, hint = a.icons.check, tr("уже добавлен")
 			}
-			rows = append(rows, action(icon, s.Title, hint, func() { a.addSource(s) }))
+			list = append(list, action(icon, s.Title, hint, func() { a.addSource(s) }))
 		}
-		return rows
+		return append(head, dialogScroll(ui.VBox(list...).Spacing(2).CrossAlign(layout.CrossStretch), 0))
 	case "catalog":
 		return a.catalogViews()
 	}
 	return []ui.View{action(a.icons.close, tr("Закрыть"), "", a.closeDialog)}
 }
 
-// menuRow — строка всплывающего меню: ListRow, а не кнопка — кнопка центрирует
-// содержимое, и значки строк выстраивались лесенкой. Высота строк одинаковая,
-// чтобы строки с пояснением не выбивались из ритма. Длинные названия строк
-// получают многоточие: иначе их срезал бы край панели.
+// menuRow — пункт всплывающего меню: кнопка во всю ширину панели (штатная
+// кнопка центрирует содержимое, и значки строк выстраивались лесенкой), в ней
+// значок и текст из одной или двух строк. Название — обычным весом: это выбор,
+// а не заголовок; пояснение — мелкое и приглушённое. Длинные названия не
+// переносятся и не режутся многоточием, а уезжают влево под курсором.
 func (a *App) menuRow(icon *svg.Source, label, hint string, fn func()) ui.View {
-	row := wui.ListRow(fitText(label, dialogText, 16, 1)).Prefix(ui.Icon(icon).Size(iconSize).Style(stIconAccent)).
-		Activatable(true).OnActivate(fn).FocusOnPointer(false).
-		Spacing(16).Style(stMenuItem).MinHeight(48).
-		Paddings(geometry.Insets{Left: 12, Right: 12, Top: 8, Bottom: 8})
+	// Пустое пояснение — тоже строка: число строк в окне бегущего текста
+	// постоянно, иначе при появлении пояснения дерево рассыпается.
+	text := a.marquee(line(label, stMenuText), line(hint, stMenuHint)).ofRow().MainWeight(1)
+	// Строка с пояснением и без — 60 и 48 px: строка текста 16-го кегля
+	// занимает 30, пояснение — 23.
+	pad := float32(9)
 	if hint != "" {
-		row = row.Subtitle(hint)
+		pad = 5
 	}
-	return row
+	return rowButton().Content(ui.HBox(ui.Icon(icon).Size(iconSize).Style(stIcon), text).
+		Spacing(16).CrossAlign(layout.CrossCenter)).Style(stMenuItem).Tooltip(label).
+		OnHover(text.setHover).FocusOnPointer(false).MinHeight(48).
+		Paddings(geometry.Insets{Left: 12, Right: 12, Top: pad, Bottom: pad}).OnClick(fn)
 }
 
-// menuHeading — заголовок раздела меню; отступает на ту же линию, что и значки.
+// menuHeading — заголовок панели меню; отступает на ту же линию, что и значки.
 func (a *App) menuHeading(text string) ui.View {
-	return padded(ui.Label(text).Style(stMenuTitle), geometry.Insets{Left: 12, Top: 6, Bottom: 8})
+	return padded(ui.Label(text).Style(stMenuTitle), geometry.Insets{Left: 12, Top: 6, Bottom: 2})
 }
+
+// menuRule — волосок между частями меню: заголовком и действиями, группами
+// действий.
+func menuRule() ui.View { return ui.HBox().Style(stMenuRule).MinHeight(1).MaxHeight(1) }
 
 // catalogEntry — строка входа в каталог для диалога «Добавить каналы»: пока
 // каталог пуст и не грузится, строки нет.
@@ -663,36 +707,36 @@ func (a *App) catalogViews() []ui.View {
 			// Добавленному подписчики ни к чему: строка и так говорит о главном.
 			icon, active, hint = a.icons.check, false, "@"+ch.Username+" · "+tr("уже добавлен")
 		}
-		list = append(list, wui.ListRow(fitText(ch.Title, dialogTextCatalog, 16, 1)).
-			Subtitle(fitText(hint, dialogTextCatalog, 14, 1)).
-			Prefix(ui.Icon(icon).Size(iconSize).Style(stIconAccent)).
+		list = append(list, wui.ListRow("").
+			Prefix(stretch(ui.HBox(ui.Icon(icon).Size(iconSize).Style(stIcon),
+				a.marquee(line(ch.Title, stRowTitle), line(hint, stRowHint)).MainWeight(1)).
+				Spacing(16).CrossAlign(layout.CrossCenter))).
 			Activatable(active).OnActivate(func() { a.addCatalogChannel(ch) }).FocusOnPointer(false).
 			Spacing(16).Style(stMenuItem).MinHeight(48).
-			Paddings(geometry.Insets{Left: 12, Right: 12, Top: 8, Bottom: 8}))
+			Paddings(geometry.Insets{Left: 12, Right: 12, Top: 4, Bottom: 4}))
 	}
 	switch {
 	case len(a.catChannels) == 0 && a.catLoading.Load():
-		list = append(list, padded(ui.Label(tr("Загружаем каталог каналов…")).Style(stMuted), geometry.Insets{Left: 12, Top: 8}))
+		list = append(list, padded(ui.Label(tr("Загружаем каталог каналов…")).Style(stSmall), geometry.Insets{Left: 12, Top: 8}))
 	case len(a.catChannels) == 0:
 		list = append(list, padded(ui.Label(tr("Каталог каналов сейчас недоступен. Он соберётся при следующем запуске.")).
-			Style(stMuted).WrapMode(gui.WrapWordChar), geometry.Insets{Left: 12, Top: 8, Right: 12}))
+			Style(stSmall).WrapMode(gui.WrapWordChar), geometry.Insets{Left: 12, Top: 8, Right: 12}))
 	case len(rows) == 0:
 		list = append(list, padded(ui.Label(tr("По запросу «")+a.catQuery.Peek()+tr("» в каталоге ничего нет")).
-			Style(stMuted).WrapMode(gui.WrapWordChar), geometry.Insets{Left: 12, Top: 8, Right: 12}))
+			Style(stSmall).WrapMode(gui.WrapWordChar), geometry.Insets{Left: 12, Top: 8, Right: 12}))
 	}
-	// Кнопка «назад» стоит в одной строке с заголовком: панель и так высокая.
+	// Кнопка «назад» стоит в одной строке с заголовком и попадает на линию
+	// значков строк; заголовок — на линию названий.
 	return []ui.View{
 		ui.HBox(
-			a.iconButton(a.icons.back, iconSize, 32, stIconAccent, tr("Назад"), a.closeDialog),
+			a.iconButton(a.icons.back, iconSize, 32, stIcon, tr("Назад"), a.closeDialog),
 			a.menuHeading(tr("Каталог музыкальных каналов")),
 		).Spacing(6).CrossAlign(layout.CrossCenter),
 		padded(ui.Label(tr("Публичные каналы tlgrm.ru и tgreef.com — по числу подписчиков. Нажмите на строку, чтобы добавить канал в поиск.")).
-			Style(stSmall).WrapMode(gui.WrapWordChar).MainWeight(1), geometry.Insets{Left: 12, Right: 12}),
+			Style(stMenuHint).WrapMode(gui.WrapWordChar).MainWeight(1), geometry.Insets{Left: 50, Right: 12, Bottom: 4}),
 		ui.HBox(inputField(a.icons.search, tr("Название, @имя или жанр"), &a.catQuery, nil).MainWeight(1)).
 			CrossAlign(layout.CrossStretch).Paddings(geometry.Insets{Left: 12, Right: 12}),
-		ui.ScrollView(ui.VBox(list...).Spacing(2).CrossAlign(layout.CrossStretch)).ID(catalogScrollID).
-			Direction(ui.ScrollVertical).MaxHeight(380).
-			VScrollBarOptions(ui.ScrollBarOptions{Thickness: 8, ThumbThickness: 4}),
+		dialogScroll(ui.VBox(list...).Spacing(2).CrossAlign(layout.CrossStretch), 440).ID(catalogScrollID),
 	}
 }
 

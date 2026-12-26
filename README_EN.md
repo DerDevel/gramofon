@@ -42,6 +42,7 @@ your account over MTProto.
 - **Radio** — when the queue has played out, it continues with similar tracks: same artist and channel; «Play similar» lives in any track's menu.
 - **Playback queue** — what's playing and what's next: hearts and one-click track switching.
 - **Playlists and favorites** — your own lists and queue repeat.
+- **Readable menus** — headings, sections and hints are set in distinct sizes and weights, separated by rules; long names don't wrap and aren't cut off — under the cursor the line scrolls by itself.
 - **Global hotkeys** — assign combinations in settings and control the player from any app: `Ctrl+P`, `Shift+F7` or a single special key like `F9`.
 - **Light and dark themes** — with a custom accent color.
 - **Two languages** — Russian and English interface: switched in settings, follows the system by default.

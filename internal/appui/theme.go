@@ -195,6 +195,12 @@ const (
 
 	stMenuItem  = "tp-menu-item" // строка всплывающего меню
 	stMenuTitle = "tp-menu-title"
+	stMenuText  = "tp-menu-text" // название пункта меню: выбор, а не заголовок, — обычный вес
+	stMenuHint  = "tp-menu-hint" // пояснение к пункту и подпись под заголовком панели
+	stMenuRule  = "tp-menu-rule" // волосок между частями меню
+
+	stRowTitle = "list-row-title" // название в строке списка (штатный стиль строки)
+	stRowHint  = "tp-row-hint"    // подпись в одну строку: исполнитель, @имя
 
 	stTabs          = "tp-tabs"
 	stTab           = "tp-tab"
@@ -304,6 +310,13 @@ func styleRules(t Theme, family string, swatches []string) []style.Rule {
 		text(stRailTextActive, t.Text, railTextSize, 700),
 		text(stRailLabel, t.Muted, 14, 900),
 		text(stMenuTitle, t.Text, 18, 700),
+		// Ступени меню: заголовок панели — 18/700, раздел — бровка с оранжевым
+		// маркером, пункт — 16/400, пояснение — 12/400; вес и кегль отделяют
+		// заголовки от выбора, выбор — от подписей.
+		text(stMenuText, t.Text, 16, 400),
+		text(stMenuHint, t.Muted, 12, 400),
+		text(stRowHint, t.Muted, 12, 400),
+		style.Name(stMenuRule).BackgroundColor(t.Line).BorderWidth(0),
 		text(stTabText, t.Muted, 14, 400),
 		text(stTabTextActive, t.Text, 14, 700),
 

@@ -204,6 +204,9 @@ type App struct {
 	hidden     int       // сколько строк списка скрыто на странице hiddenPage
 	hiddenPage string
 
+	marqueeActive map[*marqueeState]struct{} // бегущие строки под курсором
+	marqueeTimer  *ui.Timer                  // ведёт их, пока такие есть
+
 	avatar     image.Image // фотография профиля; nil — показывается значок
 	avatarRev  ui.State[int]
 	dialogAnim ui.State[float64]
