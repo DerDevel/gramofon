@@ -6,7 +6,7 @@ require (
 	github.com/dhowden/tag v0.0.0-20240417053706-3d75831295e8
 	github.com/ebitengine/oto/v3 v3.5.1
 	github.com/godbus/dbus/v5 v5.2.4
-	github.com/golang-gui/goui v0.8.2
+	github.com/golang-gui/goui v0.8.5
 	github.com/gotd/td v0.179.0
 	github.com/hajimehoshi/go-mp3 v0.3.4
 	github.com/jezek/xgb v1.3.1
@@ -33,9 +33,9 @@ require (
 	github.com/goexlib/cgo v0.1.2 // indirect
 	github.com/goexlib/mathx v0.0.1 // indirect
 	github.com/golang-gui/nanovgo v0.0.16 // indirect
-	github.com/golang-gui/oksvg v0.1.0 // indirect
+	github.com/golang-gui/oksvg v0.1.1 // indirect
 	github.com/golang-gui/rasterx v0.1.0 // indirect
-	github.com/golang-gui/scanFT v0.1.0 // indirect
+	github.com/golang-gui/scanFT v0.1.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/gotd/ige v0.3.0 // indirect
 	github.com/gotd/log v0.1.0 // indirect
