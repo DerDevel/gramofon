@@ -50,6 +50,7 @@ your account over MTProto.
 - **Updates** — the app notices a fresh GitHub release by itself and offers to open its page; a download icon glows on the right of the header while the library is still fetching.
 - **Listening broadcast** — the playing track lands in the «music» tab of your Telegram profile (can be disabled in settings).
 - **One-click sharing** — any track lands in Telegram's «Saved Messages» from the track menu.
+- **Track menu** — the «⋯» button on a row or a right-click anywhere on it: play, play next, add to queue end, radio, forward to myself, add to playlist, favorites.
 - **Desktop integration** — media keys and a media widget with cover art (MPRIS), a launcher with an icon.
 - **Demo mode** — without Telegram API keys: fictional tracks and synthesized audio, just to look around.
 

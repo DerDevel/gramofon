@@ -14,6 +14,7 @@ import (
 	"github.com/golang-gui/goui/gui"
 	"github.com/golang-gui/goui/icon/svg"
 	"github.com/golang-gui/goui/layout"
+	"github.com/golang-gui/goui/platform/events"
 	"github.com/golang-gui/goui/platform/graphics"
 	"github.com/golang-gui/goui/ui"
 	wui "github.com/golang-gui/goui/widgets/ui"
@@ -500,14 +501,74 @@ func (a *App) trackRow(t domain.Track, current bool, onPlay func()) ui.View {
 		a.iconButton(heart, iconSize, 36, heartStyle, tr("В избранное"), func() { a.lib.ToggleLike(t) }),
 		a.iconButton(a.icons.more, iconSize, 36, stIcon, tr("Ещё"), func() { a.openTrackMenu(t) }),
 	)
-	return wui.ListRow("").
+	return rowMenu(wui.ListRow("").
 		// Текстовый блок растянут на всю ширину строки: хвост (длительность,
 		// кнопки) стоит у правого края и при коротком названии.
 		Prefix(stretch(ui.HBox(a.cover(t, 44), a.trackText(t)).Spacing(12).CrossAlign(layout.CrossCenter))).
 		Suffix(ui.HBox(suffix...).Spacing(2).CrossAlign(layout.CrossCenter)).
 		Activatable(true).OnActivate(onPlay).FocusOnPointer(false). // фокус по клику — см. plainButton
-		Paddings(geometry.Insets{Left: 8, Right: 6, Top: 4, Bottom: 4}).Spacing(12).Style(rowStyle(current))
+		Paddings(geometry.Insets{Left: 8, Right: 6, Top: 4, Bottom: 4}).Spacing(12).Style(rowStyle(current)),
+		func() { a.openTrackMenu(t) })
 }
+
+// rowMenuView оборачивает строку списка: правый щелчок по строке открывает
+// меню трека, как кнопка «Ещё». Контроллер правой кнопки стоит на обёртке:
+// щелчок по любой части строки — названию, обложке, просвету между кнопками —
+// доходит до неё пузырём; свой левый контроллер строки правую кнопку не
+// забирает.
+type rowMenuView struct {
+	ui.ViewBase[rowMenuView]
+	child ui.View
+	open  func()
+}
+
+// rowMenu отдаёт строку в обёртку с меню по правой кнопке.
+func rowMenu(child ui.View, open func()) *rowMenuView {
+	v := &rowMenuView{child: child, open: open}
+	v.Self = v
+	return v
+}
+
+// rowMenuWidget — контейнер строки; переживает пересборки и хранит свежий
+// обработчик (объявление создаётся заново при каждой сборке).
+type rowMenuWidget struct {
+	gui.WidgetBase
+	open func()
+}
+
+func (w *rowMenuWidget) SetChild(child gui.Widget) {
+	for _, old := range w.Children() {
+		if old != child {
+			w.RemoveChild(old)
+		}
+	}
+	if child != nil && child.Parent() != w {
+		w.WidgetBase.AddChild(w, child)
+	}
+}
+
+func (v *rowMenuView) Mount(ctx ui.BuildContext) gui.Widget {
+	w := &rowMenuWidget{}
+	w.SetLayoutManager(layout.NewFillLayout())
+	click := gui.NewClickEventController()
+	click.SetButton(events.PointerButtonRight)
+	click.ConnectClicked(func(_ gui.EventContext, _ gui.ClickInfo) {
+		if w.open != nil {
+			w.open()
+		}
+	})
+	w.AddEventController(click)
+	ctx.SetState(w) // сам виджет — цель, в которую сборка ставит строку
+	return w
+}
+
+func (v *rowMenuView) Update(ctx ui.BuildContext, _ gui.Widget) {
+	w := ctx.State().(*rowMenuWidget)
+	w.open = v.open
+	ctx.UpdateChild(w, v.child)
+}
+
+func (*rowMenuView) Unmount(ui.BuildContext, gui.Widget) {}
 
 // trackText — название и исполнитель строки трека: по одной строке, длинные
 // уезжают влево, пока курсор над текстом. Исполнитель мельче и приглушён —

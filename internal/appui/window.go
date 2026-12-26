@@ -552,12 +552,13 @@ func (a *App) dialogContent(d dialog) []ui.View {
 				a.iconButton(heart, iconSize, 36, heartStyle, tr("В избранное"), func() { a.lib.ToggleLike(t) }),
 				a.iconButton(a.icons.more, iconSize, 36, stIcon, tr("Ещё"), func() { a.openTrackMenu(t) }),
 			)
-			list = append(list, wui.ListRow("").
+			list = append(list, rowMenu(wui.ListRow("").
 				Prefix(stretch(ui.HBox(a.cover(t, 44), a.trackText(t)).Spacing(12).CrossAlign(layout.CrossCenter))).
 				Suffix(ui.HBox(tail...).Spacing(2).CrossAlign(layout.CrossCenter)).
 				Activatable(true).OnActivate(func() { a.closeDialog(); a.playQueueAt(i) }).FocusOnPointer(false).
 				Spacing(12).Style(rowStyle(current)).MinHeight(48).
-				Paddings(geometry.Insets{Left: 12, Right: 12, Top: 4, Bottom: 4}))
+				Paddings(geometry.Insets{Left: 12, Right: 12, Top: 4, Bottom: 4}),
+				func() { a.openTrackMenu(t) }))
 		}
 		// Лента с пределом высоты: длинная очередь не вытягивает панель на всё
 		// окно. Идентификатор нужен наблюдателю краёв (watchQueue). Пояснение
