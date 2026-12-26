@@ -111,7 +111,10 @@ func (a *App) trackCardsPlay(tracks []domain.Track, limit int, play func(i int))
 	cards := make([]ui.View, len(visible))
 	for i, t := range visible {
 		i := i
-		cards[i] = a.coverCard(t, t.DisplayTitle(), t.DisplayArtist(), func() { play(i) })
+		// Правый щелчок по карточке — то же меню трека, что по строке в
+		// списках: полка не второй класс.
+		cards[i] = rowMenu(a.coverCard(t, t.DisplayTitle(), t.DisplayArtist(), func() { play(i) }),
+			func() { a.openTrackMenu(t) })
 	}
 	return cards
 }
