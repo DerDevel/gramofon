@@ -28,11 +28,14 @@ your account over MTProto.
 | ![Search](docs/screenshots/search.png) | ![Library](docs/screenshots/library.png) |
 | **Light theme** | **Settings** |
 | ![Light theme](docs/screenshots/home-light.png) | ![Settings](docs/screenshots/settings-dark.png) |
+| **Music channel catalog** | **Search inside the catalog** |
+| ![Channel catalog](docs/screenshots/catalog-dark.png) | ![Catalog search](docs/screenshots/catalog-light.png) |
 
 ## Features
 
 - **Music from Telegram** — your «Favorites», chats and channels: nothing to set up.
 - **Search across Telegram** — by title and artist; results appear as you type.
+- **Music channel catalog** — just under two hundred public channels from the [tlgrm.ru](https://tlgrm.ru/channels/music) and [tgreef.com](https://tgreef.com/channels/music-channels/) collections: search by name, `@username` or genre and add a channel as a source in one click — no need to know the channel's name beforehand.
 - **No gaps** — the next track is prepared in advance, so transitions are instant.
 - **Volume normalization** — quiet tracks louder, loud ones softer: channels stop jumping in volume (can be disabled in settings).
 - **Shuffle with no repeats** — random order in rounds: a song won't play again until the whole queue has played; «Play next» sounds right after the current track.
@@ -43,7 +46,7 @@ your account over MTProto.
 - **Light and dark themes** — with a custom accent color.
 - **Two languages** — Russian and English interface: switched in settings, follows the system by default.
 - **Shelves your way** — horizontal scrolling by mouse wheel or by dragging (with a direction option).
-- **Updates** — the app notices a fresh GitHub release by itself and offers to open its page; a dot next to the app name glows while the library is still fetching.
+- **Updates** — the app notices a fresh GitHub release by itself and offers to open its page; a download icon glows on the right of the header while the library is still fetching.
 - **Listening broadcast** — the playing track lands in the «music» tab of your Telegram profile (can be disabled in settings).
 - **One-click sharing** — any track lands in Telegram's «Saved Messages» from the track menu.
 - **Desktop integration** — media keys and a media widget with cover art (MPRIS), a launcher with an icon.

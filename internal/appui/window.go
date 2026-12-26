@@ -108,24 +108,21 @@ func (a *App) header(t Theme) ui.View {
 	if t.Dark {
 		themeIcon = a.icons.moon
 	}
-	// Индикатор выкачки — фирменный локап бровки в миниатюре: оранжевый бар
-	// 8×3 и капс-лейбл (label-black). Дети строки неизменны, локап только
+	// Индикатор выкачки — значок справа, у кнопок темы и настроек: локап
+	// бровки в миниатюре без подписи. Дети строки неизменны, значок только
 	// прячется: условные дети ломают согласование дерева и теряют логотип.
 	brand := ui.HBox(
 		ui.Image(a.logo).ContentSize(34, 34),
 		ui.Label(brand.AppName).Style(stBrand),
-		ui.HBox(
-			ui.HBox().Style(stAccentBar).MinSize(8, 3).MaxSize(8, 3),
-			ui.Label(strings.ToUpper(tr("обновляем библиотеку"))).Style(stRailLabel),
-		).Spacing(8).CrossAlign(layout.CrossCenter).
-			Tooltip(tr("Обновляем библиотеку — подборки пополняются")).
-			Visible(a.indexBusy.Peek()),
 	).Spacing(12).CrossAlign(layout.CrossCenter)
 	return ui.HeaderBar(ui.HBox(
 		brand,
 		ui.HBox(tab(TabHome, tr("Главная")), tab(TabSearch, tr("Поиск")), tab(TabLibrary, tr("Медиатека"))).
 			Spacing(4).MainAlign(layout.MainCenter).CrossAlign(layout.CrossCenter).Style(stTabs).Paddings(in(4)),
 		ui.HBox().MainWeight(1),
+		ui.HBox(ui.Icon(a.icons.download).Size(iconSize).Style(stIconAccent)).
+			Tooltip(tr("Обновляем библиотеку — подборки пополняются")).
+			Visible(a.indexBusy.Peek()),
 		a.iconButton(themeIcon, iconSize, 40, stIconAccent, tr("Тема: системная → светлая → тёмная"), a.cycleTheme),
 		a.iconButton(a.icons.settings, iconSize, 40, stIconAccent, tr("Настройки"), func() { a.openTab(TabSettings) }),
 	).Spacing(16).CrossAlign(layout.CrossCenter).Paddings(geometry.Insets{Left: 16, Right: 16, Top: 8, Bottom: 8})).
@@ -413,10 +410,14 @@ func (a *App) dialogLayer() ui.View {
 		return ui.HBox().Visible(false)
 	}
 	// Ширина панели: очередь шире остальных в 2,5 раза — строки с обложкой,
-	// сердечком и меню помещаются в одну линию.
+	// сердечком и меню помещаются в одну линию; каталог каналов — шире меню:
+	// названия каналов и подписчики читаются в одну строку.
 	wMin, wMax := float32(380), float32(420)
 	if d.Kind == "queue" {
 		wMin, wMax = 950, 1050
+	}
+	if d.Kind == "catalog" {
+		wMin, wMax = dialogCatalogWidth-20, dialogCatalogWidth
 	}
 	panel := ui.VBox(a.dialogContent(d)...).Spacing(8).CrossAlign(layout.CrossStretch).
 		Style(stDialog).Paddings(in(20)).MinWidth(wMin).MaxWidth(wMax)
@@ -447,27 +448,18 @@ const dialogText = 420 - 2*20 - 2*12 - 18 - 14
 // dialogTextQueue — то же для широкой панели очереди (×2,5).
 const dialogTextQueue = 1050 - 2*20 - 2*12 - 18 - 14
 
+// dialogCatalogWidth — ширина панели каталога каналов; dialogTextCatalog —
+// ширина текста её строк (минус поля, полоса прокрутки, значок и отступ).
+const (
+	dialogCatalogWidth = 560
+	dialogTextCatalog  = dialogCatalogWidth - 2*20 - 2*12 - 8 - 20 - 16
+)
+
 // dialogContent — всплывающие меню. Все они сложены из строк одного вида:
 // значок в одной колонке, за ним название и пояснение — меню читается сверху
 // вниз. Заголовки и поля отступают на ту же линию, что и значки.
 func (a *App) dialogContent(d dialog) []ui.View {
-	// Строка меню — ListRow, а не кнопка: кнопка центрирует содержимое, и
-	// значки строк выстраивались лесенкой. Высота строк одинаковая, чтобы
-	// строки с пояснением не выбивались из ритма. Длинные названия строк
-	// получают многоточие: иначе их срезал бы край панели.
-	action := func(icon *svg.Source, label, hint string, fn func()) ui.View {
-		row := wui.ListRow(fitText(label, dialogText, 16, 1)).Prefix(ui.Icon(icon).Size(iconSize).Style(stIconAccent)).
-			Activatable(true).OnActivate(fn).FocusOnPointer(false).
-			Spacing(16).Style(stMenuItem).MinHeight(48).
-			Paddings(geometry.Insets{Left: 12, Right: 12, Top: 8, Bottom: 8})
-		if hint != "" {
-			row = row.Subtitle(hint)
-		}
-		return row
-	}
-	heading := func(text string) ui.View {
-		return padded(ui.Label(text).Style(stMenuTitle), geometry.Insets{Left: 12, Top: 6, Bottom: 8})
-	}
+	action, heading := a.menuRow, a.menuHeading
 	switch d.Kind {
 	case "capture":
 		// Окно захвата: следующее сочетание клавиш становится глобальной
@@ -583,12 +575,17 @@ func (a *App) dialogContent(d dialog) []ui.View {
 			).Spacing(8).CrossAlign(layout.CrossStretch),
 		}
 		a.sourcesRev.Get()
+		added := a.addedSources()
+		// Каталог с сайтов-подборок — отдельный диалог: публичные музыкальные
+		// каналы, которых нет в диалогах аккаунта. Строка собирается отдельно:
+		// каталог грузится порциями, и список диалогов не должен перестраиваться
+		// под каждую порцию.
+		rows = append(rows, ui.Build(a.catalogEntry))
+		if len(a.sources) > 0 {
+			rows = append(rows, heading(tr("Ваши диалоги")))
+		}
 		if len(a.sources) == 0 {
 			rows = append(rows, padded(ui.Label(tr("Загружаем диалоги…")).Style(stMuted), geometry.Insets{Left: 12}))
-		}
-		added := map[string]bool{}
-		for _, s := range a.libData.Get().Sources {
-			added[s.Key()] = true
 		}
 		for _, s := range a.sources {
 			icon, hint := a.icons.plus, ""
@@ -598,8 +595,105 @@ func (a *App) dialogContent(d dialog) []ui.View {
 			rows = append(rows, action(icon, s.Title, hint, func() { a.addSource(s) }))
 		}
 		return rows
+	case "catalog":
+		return a.catalogViews()
 	}
 	return []ui.View{action(a.icons.close, tr("Закрыть"), "", a.closeDialog)}
+}
+
+// menuRow — строка всплывающего меню: ListRow, а не кнопка — кнопка центрирует
+// содержимое, и значки строк выстраивались лесенкой. Высота строк одинаковая,
+// чтобы строки с пояснением не выбивались из ритма. Длинные названия строк
+// получают многоточие: иначе их срезал бы край панели.
+func (a *App) menuRow(icon *svg.Source, label, hint string, fn func()) ui.View {
+	row := wui.ListRow(fitText(label, dialogText, 16, 1)).Prefix(ui.Icon(icon).Size(iconSize).Style(stIconAccent)).
+		Activatable(true).OnActivate(fn).FocusOnPointer(false).
+		Spacing(16).Style(stMenuItem).MinHeight(48).
+		Paddings(geometry.Insets{Left: 12, Right: 12, Top: 8, Bottom: 8})
+	if hint != "" {
+		row = row.Subtitle(hint)
+	}
+	return row
+}
+
+// menuHeading — заголовок раздела меню; отступает на ту же линию, что и значки.
+func (a *App) menuHeading(text string) ui.View {
+	return padded(ui.Label(text).Style(stMenuTitle), geometry.Insets{Left: 12, Top: 6, Bottom: 8})
+}
+
+// catalogEntry — строка входа в каталог для диалога «Добавить каналы»: пока
+// каталог пуст и не грузится, строки нет.
+func (a *App) catalogEntry() ui.View {
+	a.catRev.Get() // счётчик каналов и «догружаем» следуют за порциями загрузки
+	loaded := len(a.catChannels)
+	if loaded == 0 && !a.catLoading.Load() {
+		return ui.HBox().Visible(false)
+	}
+	word := count(loaded, tr("канал"), tr("канала"), tr("каналов"))
+	switch {
+	case loaded > 0 && a.catLoading.Load():
+		return a.menuRow(a.icons.compass, tr("Каталог каналов"), word+tr(" · догружаем"), a.openCatalog)
+	case loaded > 0:
+		return a.menuRow(a.icons.compass, tr("Каталог каналов"), word+tr(" · tlgrm.ru и tgreef.com"), a.openCatalog)
+	}
+	return a.menuRow(a.icons.compass, tr("Каталог каналов"), tr("Загружаем…"), a.openCatalog)
+}
+
+// catalogViews — каталог музыкальных каналов: поиск и лента строк. Клик по
+// строке добавляет канал в источники; добавленные остаются в списке галочкой
+// и не активны. Строк около двухсот — лента собирается окном и дорастает
+// прокруткой (см. watchCatalog).
+func (a *App) catalogViews() []ui.View {
+	a.catQuery.Get() // список следует за текстом поиска
+	a.catRev.Get()   // окно строк расширяется прокруткой
+	a.libData.Get()  // галочки следуют за добавленными источниками
+	rows := a.catalogRows()
+	added := a.addedSources()
+	list := []ui.View{}
+	for i, ch := range rows {
+		if i >= a.catShown {
+			break
+		}
+		hint := "@" + ch.Username
+		if ch.Subscribers > 0 {
+			hint += " · " + count(ch.Subscribers, tr("подписчик"), tr("подписчика"), tr("подписчиков"))
+		}
+		icon, active := a.icons.plus, true
+		if added[strings.ToLower(ch.Username)] {
+			// Добавленному подписчики ни к чему: строка и так говорит о главном.
+			icon, active, hint = a.icons.check, false, "@"+ch.Username+" · "+tr("уже добавлен")
+		}
+		list = append(list, wui.ListRow(fitText(ch.Title, dialogTextCatalog, 16, 1)).
+			Subtitle(fitText(hint, dialogTextCatalog, 14, 1)).
+			Prefix(ui.Icon(icon).Size(iconSize).Style(stIconAccent)).
+			Activatable(active).OnActivate(func() { a.addCatalogChannel(ch) }).FocusOnPointer(false).
+			Spacing(16).Style(stMenuItem).MinHeight(48).
+			Paddings(geometry.Insets{Left: 12, Right: 12, Top: 8, Bottom: 8}))
+	}
+	switch {
+	case len(a.catChannels) == 0 && a.catLoading.Load():
+		list = append(list, padded(ui.Label(tr("Загружаем каталог каналов…")).Style(stMuted), geometry.Insets{Left: 12, Top: 8}))
+	case len(a.catChannels) == 0:
+		list = append(list, padded(ui.Label(tr("Каталог каналов сейчас недоступен. Он соберётся при следующем запуске.")).
+			Style(stMuted).WrapMode(gui.WrapWordChar), geometry.Insets{Left: 12, Top: 8, Right: 12}))
+	case len(rows) == 0:
+		list = append(list, padded(ui.Label(tr("По запросу «")+a.catQuery.Peek()+tr("» в каталоге ничего нет")).
+			Style(stMuted).WrapMode(gui.WrapWordChar), geometry.Insets{Left: 12, Top: 8, Right: 12}))
+	}
+	// Кнопка «назад» стоит в одной строке с заголовком: панель и так высокая.
+	return []ui.View{
+		ui.HBox(
+			a.iconButton(a.icons.back, iconSize, 32, stIconAccent, tr("Назад"), a.closeDialog),
+			a.menuHeading(tr("Каталог музыкальных каналов")),
+		).Spacing(6).CrossAlign(layout.CrossCenter),
+		padded(ui.Label(tr("Публичные каналы tlgrm.ru и tgreef.com — по числу подписчиков. Нажмите на строку, чтобы добавить канал в поиск.")).
+			Style(stSmall).WrapMode(gui.WrapWordChar).MainWeight(1), geometry.Insets{Left: 12, Right: 12}),
+		ui.HBox(inputField(a.icons.search, tr("Название, @имя или жанр"), &a.catQuery, nil).MainWeight(1)).
+			CrossAlign(layout.CrossStretch).Paddings(geometry.Insets{Left: 12, Right: 12}),
+		ui.ScrollView(ui.VBox(list...).Spacing(2).CrossAlign(layout.CrossStretch)).ID(catalogScrollID).
+			Direction(ui.ScrollVertical).MaxHeight(380).
+			VScrollBarOptions(ui.ScrollBarOptions{Thickness: 8, ThumbThickness: 4}),
+	}
 }
 
 func (a *App) promptPlaylist() { a.showDialog(dialog{Kind: "new-playlist"}) }

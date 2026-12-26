@@ -19,7 +19,8 @@ type icons struct {
 	trash, at, logout, user            *svg.Source
 	note, playNext, playlistAdd        *svg.Source
 	back, alert, mic                   *svg.Source
-	sparkle, radio, send               *svg.Source
+	sparkle, radio, send, download     *svg.Source
+	compass                            *svg.Source
 }
 
 func stroke(d string) string {
@@ -77,9 +78,11 @@ var iconBodies = map[string]string{
 		stroke("M6 5v14") + stroke("M10 5v14") + stroke("M14 5v14") + stroke("M18 5v14"),
 	"film": `<rect x="2" y="2" width="20" height="20" rx="2.2" fill="none" stroke="#000" stroke-width="1.8"/>` +
 		stroke("M7 2v20") + stroke("M17 2v20") + stroke("M2 12h20") + stroke("M2 7h5") + stroke("M2 17h5") + stroke("M17 17h5") + stroke("M17 7h5"),
-	"guitar": ring(9, 15, 5) + ring(9, 15, 1.6) + stroke("M12.5 11.5 20 4") + stroke("m18 2 4 4"),
-	"rewind": stroke("M11 19 2 12l9-7v14z") + stroke("M22 19l-9-7 9-7v14z"),
-	"send":   stroke("m22 2-7 20-4-9-9-4z") + stroke("M22 2 11 13"),
+	"guitar":   ring(9, 15, 5) + ring(9, 15, 1.6) + stroke("M12.5 11.5 20 4") + stroke("m18 2 4 4"),
+	"rewind":   stroke("M11 19 2 12l9-7v14z") + stroke("M22 19l-9-7 9-7v14z"),
+	"send":     stroke("m22 2-7 20-4-9-9-4z") + stroke("M22 2 11 13"),
+	"download": stroke("M12 3v12") + stroke("m7 10 5 5 5-5") + stroke("M5 21h14"),
+	"compass":  ring(12, 12, 10) + stroke("m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z"),
 }
 
 // ring — контур окружности для значка.
@@ -119,6 +122,7 @@ func loadIcons() (*icons, error) {
 		trash: src["trash"], at: src["at"], logout: src["logout"], user: src["user"],
 		note: src["note"], playNext: src["playNext"], playlistAdd: src["playlistAdd"],
 		back: src["back"], alert: src["alert"], mic: src["mic"], sparkle: src["sparkle"],
-		radio: src["radio"], send: src["send"],
+		radio: src["radio"], send: src["send"], download: src["download"],
+		compass: src["compass"],
 	}, nil
 }

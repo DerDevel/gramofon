@@ -30,6 +30,7 @@ import (
 	"gramofon/internal/audio"
 	"gramofon/internal/brand"
 	"gramofon/internal/cache"
+	"gramofon/internal/channelcat"
 	"gramofon/internal/covers"
 	"gramofon/internal/desktop"
 	"gramofon/internal/domain"
@@ -184,10 +185,17 @@ type App struct {
 	coversPending atomic.Bool     // об обложках уже напомнили — повторное напоминание ждёт таймер
 	closed        atomic.Bool     // окно закрыто: отложенные напоминания больше не нужны
 	radioOn       atomic.Bool     // очередь продолжается похожими треками (настройка «Радио»)
+	catLoading    atomic.Bool     // каталог каналов с сайтов-подборок уже загружается
 	loud          *loudness.Store // множители громкости треков
+	cat           *channelcat.Catalog
+	catChannels   []channelcat.Channel // каналы из каталогов; пишется только в потоке интерфейса
+	catQuery      ui.State[string]     // поиск по каталогу в диалоге
+	catRev        ui.State[int]        // ревизия каталога: вчерашний кэш, порции загрузки, расширение окна строк
+	catShown      int                  // сколько строк каталога собрано в диалоге
+	stopCatalog   func()               // останавливает наблюдателя прокрутки каталога
 
 	pendingUpdate string           // номер свежего релиза, если он новее текущей версии; читает только поток интерфейса
-	indexBusy     ui.State[bool]   // библиотека пополняется выкачкой: точка в шапке
+	indexBusy     ui.State[bool]   // библиотека пополняется выкачкой: значок в шапке справа
 	listenWatch   *ui.Timer        // раз в 30 секунд докладывает серверу время прослушивания
 	hotkeys       *hotkeys.Manager // X11-захват глобальных комбинаций; nil — X-дисплей недоступен
 	hotkeyCapture string           // действие, чью комбинацию ждёт окно захвата; "" — окно закрыто
@@ -305,11 +313,13 @@ func Run(opts Options) error {
 		toastAnim:    ui.MakeState(1.0),
 		lastSettings: set.Get(),
 	}
-	for _, s := range []*ui.State[string]{&a.query, &a.sourceQuery, &a.customHex, &a.apiID, &a.apiHash, &a.phone, &a.code, &a.password, &a.newList} {
+	for _, s := range []*ui.State[string]{&a.query, &a.sourceQuery, &a.catQuery, &a.customHex, &a.apiID, &a.apiHash, &a.phone, &a.code, &a.password, &a.newList} {
 		*s = ui.MakeState("")
 	}
 	a.sourcesRev = ui.MakeState(0)
 	a.settingsRev = ui.MakeState(0)
+	a.catRev = ui.MakeState(0)
+	a.catShown = catWindow
 	a.queueRev = ui.MakeState(0)
 	a.homeData, a.avatarRev = ui.MakeState(homeIndex{}), ui.MakeState(0)
 	a.current = ui.MakeState("")
@@ -329,6 +339,7 @@ func Run(opts Options) error {
 	loud := loudness.New(filepath.Join(opts.Dir, "loudness.json"))
 	a.player.SetLoudness(loud)
 	a.loud = loud
+	a.cat = channelcat.Open(filepath.Join(opts.Dir, "channel-catalog.json"))
 	// Радио: когда очередь проиграна, она продолжается похожими треками из
 	// индекса — только память, никакой сети, поэтому можно из плеера.
 	a.player.SetRadio(a.similarTracks)
@@ -1177,9 +1188,11 @@ func (a *App) addSourceByName() {
 }
 
 // pickSources открывает диалог с диалогами пользователя — оттуда каналы
-// добавляются в источники одним нажатием.
+// добавляются в источники одним нажатием. Попутно запускает загрузку
+// каталога с сайтов-подборок, если та ещё не была в этом запуске.
 func (a *App) pickSources() {
 	a.showDialog(dialog{Kind: "sources"})
+	a.loadCatalog()
 	go func() {
 		sources, err := a.gateway().Dialogs(context.Background())
 		a.post(func() {
@@ -1190,6 +1203,142 @@ func (a *App) pickSources() {
 			}
 			a.sources = sources
 			a.sourcesRev.Set(a.sourcesRev.Peek() + 1)
+		})
+	}()
+}
+
+// loadCatalog подтягивает каталог каналов с сайтов-подборок — один раз за
+// запуск. Свежий кэш приходит сразу, иначе список скачивается порциями, и
+// каналами можно пользоваться, пока догружаются остальные.
+func (a *App) loadCatalog() {
+	if !a.catLoading.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		channels, _, err := a.cat.Channels(ctx, func(partial []channelcat.Channel) {
+			a.post(func() { a.setCatalog(partial) })
+		})
+		a.post(func() {
+			a.catLoading.Store(false)
+			a.setCatalog(channels)
+			switch {
+			case err == nil:
+			case len(a.catChannels) == 0:
+				a.showToast(tr("Каталог каналов недоступен: ") + err.Error())
+			default:
+				a.showToast(tr("Каталог каналов загрузился не полностью — при следующем запуске попробуем снова"))
+			}
+		})
+	}()
+}
+
+// setCatalog принимает новый срез каталога: порцию загрузки или итог.
+func (a *App) setCatalog(channels []channelcat.Channel) {
+	if len(channels) == 0 {
+		return
+	}
+	a.catChannels = channels
+	a.catRev.Set(a.catRev.Peek() + 1)
+}
+
+// catalogRows — каналы каталога, подходящие под запрос поиска; только в
+// потоке интерфейса.
+func (a *App) catalogRows() []channelcat.Channel {
+	query := a.catQuery.Peek()
+	if strings.TrimSpace(query) == "" {
+		return a.catChannels
+	}
+	var rows []channelcat.Channel
+	for _, ch := range a.catChannels {
+		if ch.Matches(query) {
+			rows = append(rows, ch)
+		}
+	}
+	return rows
+}
+
+// addedSources — ключи и имена пользователей каналов, уже стоящих в источниках.
+func (a *App) addedSources() map[string]bool {
+	added := map[string]bool{}
+	for _, s := range a.libData.Get().Sources {
+		added[s.Key()] = true
+		if s.Username != "" {
+			added[strings.ToLower(s.Username)] = true
+		}
+	}
+	return added
+}
+
+// openCatalog открывает каталог музыкальных каналов: поиск по названию, имени
+// и рубрикам, клик по строке добавляет канал в источники. Закрытие возвращает
+// к списку диалогов.
+func (a *App) openCatalog() {
+	a.catQuery.Set("")
+	a.catShown = catWindow
+	if a.dialog.Peek().Kind == "sources" {
+		back := a.dialog.Peek()
+		a.menuBack = &back
+	}
+	a.showDialog(dialog{Kind: "catalog"})
+	a.watchCatalog()
+}
+
+// catalogScrollID — идентификатор ленты каталога в диалоге.
+const catalogScrollID = "catalog-scroll"
+
+// catWindow — сколько строк каталога собирается за раз: каналов около двухсот,
+// и окно растёт прокруткой, чтобы диалог открывался сразу.
+const catWindow = 60
+
+// watchCatalog — пока открыт каталог, добавляет строки у нижнего края
+// прокрутки. У GOUI нет событий прокрутки, поэтому край проверяется по
+// таймеру — как и в очереди (watchQueue).
+func (a *App) watchCatalog() {
+	if a.stopCatalog != nil {
+		return
+	}
+	var timer *ui.Timer
+	timer = a.app.TickFunc(250*time.Millisecond, func() {
+		if a.dialog.Peek().Kind != "catalog" {
+			timer.Stop()
+			a.stopCatalog = nil
+			return
+		}
+		sv, ok := a.app.FindWidget("main", catalogScrollID).(*gui.ScrollView)
+		if !ok {
+			return
+		}
+		view := sv.ScrollGeometry().Viewport
+		child := sv.Child().Rect()
+		if a.catShown < len(a.catalogRows()) && float64(child.Height-view.Height-sv.ScrollY()) < 160 {
+			a.catShown += catWindow
+			a.catRev.Set(a.catRev.Peek() + 1)
+		}
+	})
+	a.stopCatalog = func() { timer.Stop() }
+}
+
+// addCatalogChannel добавляет канал из каталога: имя пользователя решается
+// через Telegram в фоне, источник встаёт в очередь индекса первым.
+func (a *App) addCatalogChannel(ch channelcat.Channel) {
+	gw := a.gateway()
+	if gw == nil {
+		a.showToast(tr("Нужен вход в Telegram"))
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		src, err := gw.Resolve(ctx, ch.Username)
+		a.post(func() {
+			if err != nil {
+				a.showToast(tr("Не удалось найти @") + ch.Username + ": " + err.Error())
+				return
+			}
+			a.addSource(src)
+			a.showToast(tr("Канал «") + src.Title + tr("» добавлен в поиск"))
 		})
 	}()
 }
