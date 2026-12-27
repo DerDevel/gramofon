@@ -698,10 +698,27 @@ func (c *Controller) afterLocked(wrap bool) int {
 		return -1
 	}
 	if !s.Shuffle {
-		if s.Index+1 >= n && s.Repeat != RepeatAll && !wrap {
+		if s.Repeat == RepeatOne {
 			return -1
 		}
-		return (s.Index + 1) % n
+		// Подряд идущие записи того же файла (пересланные посты каналов)
+		// звучат как один трек: «следующим» должен стать трек с другим
+		// звуком, какими бы длинными ни были повторы в очереди.
+		cur := s.Queue[s.Index].ID
+		limit := n
+		if s.Repeat != RepeatAll && !wrap {
+			limit = n - 1 - s.Index // без повтора очередь кончается на хвосте
+		}
+		for k := 1; k <= limit; k++ {
+			i := (s.Index + k) % n
+			if s.Queue[i].ID != cur {
+				return i
+			}
+		}
+		if s.Repeat == RepeatAll || wrap {
+			return s.Index // вся очередь — один и тот же файл: повторяется он
+		}
+		return -1
 	}
 	c.ensureOrderLocked()
 	if c.order.done() {

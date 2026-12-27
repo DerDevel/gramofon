@@ -121,6 +121,7 @@ type request struct {
 
 // fakeFetcher отдаёт fixture; умеет задерживаться, не заканчивать загрузку и
 // ошибаться по id трека; запоминает, что просили и от чего отказались.
+// failOnce ошибает только первую загрузку трека: сеть моргнула и вернулась.
 type fakeFetcher struct {
 	mu       sync.Mutex
 	fetches  []request
@@ -128,6 +129,22 @@ type fakeFetcher struct {
 	delay    map[string]time.Duration
 	hold     map[string]bool
 	fail     map[string]error
+	failOnce map[string]error
+	onceDone map[string]bool
+}
+
+// failFirst — ошибка первой загрузки id или nil, если её не было.
+func (f *fakeFetcher) failFirst(id string) (error, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failOnce[id] != nil && !f.onceDone[id] {
+		if f.onceDone == nil {
+			f.onceDone = map[string]bool{}
+		}
+		f.onceDone[id] = true
+		return f.failOnce[id], true
+	}
+	return nil, false
 }
 
 func (f *fakeFetcher) Fetch(_ context.Context, t domain.Track, progress func(float64)) (File, error) {
@@ -138,6 +155,10 @@ func (f *fakeFetcher) Fetch(_ context.Context, t domain.Track, progress func(flo
 	if !f.hold[t.ID] {
 		go func() {
 			time.Sleep(f.delay[t.ID])
+			if err, hit := f.failFirst(t.ID); hit {
+				file.failWith(err)
+				return
+			}
 			file.failWith(f.fail[t.ID])
 		}()
 	}
@@ -694,6 +715,124 @@ func TestFetchError(t *testing.T) {
 	c.Next() // ошибочный трек не блокирует очередь
 	if s := waitState(t, c, Playing); s.Index != 1 || s.Error != "" {
 		t.Errorf("после ошибки: индекс %d, ошибка %q", s.Index, s.Error)
+	}
+}
+
+// TestTrackEndAfterPrepareFailure: сеть моргнула при приготовлении
+// следующего — в конце трека его начинают загружать заново и играет он, а не
+// текущий; повторных загрузок — по одной на попытку.
+func TestTrackEndAfterPrepareFailure(t *testing.T) {
+	fetch := &fakeFetcher{
+		failOnce: map[string]error{"d2": errors.New("сеть недоступна")},
+		delay:    map[string]time.Duration{"d2": 60 * time.Millisecond},
+	}
+	c, out := newPlayer(t, fetch)
+	c.Play(tracks(2), 0)
+	waitState(t, c, Playing)
+	fetch.await(t, "d2") // приготовление началось и сорвалось
+	time.Sleep(300 * time.Millisecond)
+	if out.queued() {
+		t.Fatal("несостоявшееся приготовление не должно попадать на устройство")
+	}
+	if n := fetch.count("d2"); n != 1 {
+		t.Fatalf("сорвавшееся приготовление запросили %d раз, хочу 1", n)
+	}
+
+	out.finish(nil) // конец трека: поставленного следующего не было
+	s := waitState(t, c, Playing)
+	if s.Track == nil || s.Track.ID != "d2" || s.Index != 1 {
+		t.Fatalf("в конце трека играет %+v (индекс %d), ожидался следующий d2", s.Track, s.Index)
+	}
+	if n := fetch.count("d2"); n != 2 {
+		t.Errorf("после конца трека d2 должны загрузить ещё раз: запросов %d", n)
+	}
+	if !out.Playing() {
+		t.Error("следующий трек должен играть")
+	}
+}
+
+// TestTrackEndWhenNetworkDown: сеть не вернулась — следующий трек не звучит,
+// плеер останавливается с ошибкой, и текущий трек сам по себе не повторяется;
+// повторный запуск (Play) пробует опять следующий.
+func TestTrackEndWhenNetworkDown(t *testing.T) {
+	fetch := &fakeFetcher{fail: map[string]error{"d2": errors.New("сеть недоступна")}}
+	c, out := newPlayer(t, fetch)
+	c.Play(tracks(2), 0)
+	waitState(t, c, Playing)
+	fetch.await(t, "d2")
+	time.Sleep(300 * time.Millisecond)
+
+	out.finish(nil)
+	s := waitState(t, c, Stopped)
+	if !strings.Contains(s.Error, "сеть недоступна") {
+		t.Errorf("ошибка %q, хочу про сеть", s.Error)
+	}
+	// Текущим назван не прозвучавший трек: интерфейс показывает, что именно
+	// не удалось воспроизвести.
+	if s.Track == nil || s.Track.ID != "d2" {
+		t.Errorf("текущим остался %+v, хочу d2 (имя несостоявшегося)", s.Track)
+	}
+	c.Toggle() // Play после остановки: пробует следующий
+	if s := waitState(t, c, Stopped); s.Track == nil || s.Track.ID != "d2" {
+		t.Fatalf("после Play играет/грузится %+v, хочу d2", s.Track)
+	}
+}
+
+// TestSkipConsecutiveDuplicates: пересланные посты канала попадают в очередь
+// одним и тем же файлом подряд — автопереход перескакивает их, и «следующим»
+// звучит трек с другим звуком.
+func TestSkipConsecutiveDuplicates(t *testing.T) {
+	q := tracks(3)                                  // d1, d2, d3
+	queue := []domain.Track{q[0], q[0], q[1], q[0]} // d1, d1, d2, d1
+	c, out := newPlayer(t, &fakeFetcher{})
+	c.Play(queue, 0)
+	waitState(t, c, Playing)
+
+	// К концу d1 приготовлена d2: дубликат-сосед перескочен. Приготовление
+	// подхватывает тикер — ждём его.
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); {
+		if out.queued() {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !out.queued() {
+		t.Fatal("приготовлен должен быть не дубликат, а следующий трек")
+	}
+	out.finish(nil)
+	if s := waitState(t, c, Playing); s.Track == nil || s.Track.ID != "d2" {
+		t.Fatalf("после d1 играет %+v, хочу d2", s.Track)
+	}
+	// d2 кончился: следующая запись d1 — другой файл, звучит как обычный трек.
+	out.finish(nil)
+	if s := waitState(t, c, Playing); s.Track == nil || s.Track.ID != "d1" {
+		t.Fatalf("после d2 играет %+v, хочу d1", s.Track)
+	}
+	// Это последняя запись: без повтора очередь кончается, дублей впереди нет.
+	out.finish(nil)
+	if s := waitState(t, c, Stopped); s.Track == nil || s.Track.ID != "d1" {
+		t.Fatalf("в конце очереди играет %+v, хочу d1", s.Track)
+	}
+}
+
+// TestSkipDuplicatesWrapsOnRepeatAll: с повтором всей очереди автопереход
+// через хвост из дублей текущего находит первую запись с другим звуком.
+func TestSkipDuplicatesWrapsOnRepeatAll(t *testing.T) {
+	q := tracks(3)
+	queue := []domain.Track{q[0], q[1], q[0], q[0]} // d1, d2, d1, d1
+	c, out := newPlayer(t, &fakeFetcher{})
+	c.Play(queue, 1) // играет d2
+	waitState(t, c, Playing)
+	c.SetRepeat(RepeatAll)
+	c.Next() // следующая запись d1 — другой файл, звучит
+	if s := waitState(t, c, Playing); s.Track == nil || s.Track.ID != "d1" {
+		t.Fatalf("после d2 играет %+v, хочу d1", s.Track)
+	}
+	// d1 кончился: дальше две записи d1 (тот же файл) и только за ними d2 —
+	// автопереход перематывает дубли через край очереди.
+	out.finish(nil)
+	if s := waitState(t, c, Playing); s.Track == nil || s.Track.ID != "d2" {
+		t.Fatalf("после дублей играет %+v, хочу d2", s.Track)
 	}
 }
 
