@@ -30,6 +30,9 @@ func (a *App) root() ui.View {
 		canvas(func(p gui.Painter, size geometry.Size) {
 			p.FillRect(geometry.Rectangle{Size: size}, brush(t.BG))
 		}),
+		// Анимированный фон-«метаболлы», если включён в настройках: стоит
+		// в дереве всегда, при выключенной настройке ничего не рисует.
+		ui.OverlayItem(ui.Build(func() ui.View { return a.metaballs(t) })).Fill(true),
 		ui.OverlayItem(ui.Build(a.shellView)).Fill(true),
 		ui.OverlayItem(ui.Build(a.dialogLayer)).Fill(true),
 		ui.OverlayItem(ui.Build(a.toastLayer)).OnPosition(toastPosition),

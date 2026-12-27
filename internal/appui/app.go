@@ -750,7 +750,7 @@ func (a *App) applySettings(s settings.Settings) {
 	if a.loud != nil { // в тестах App собирают без громкости
 		a.loud.SetEnabled(s.Normalize)
 	}
-	if s.Theme != a.lastSettings.Theme || s.Accent != a.lastSettings.Accent || s.Lang != a.lastSettings.Lang {
+	if s.Theme != a.lastSettings.Theme || s.Accent != a.lastSettings.Accent || s.Lang != a.lastSettings.Lang || s.MetaBalls != a.lastSettings.MetaBalls {
 		a.app.RequestUpdate()
 	}
 }

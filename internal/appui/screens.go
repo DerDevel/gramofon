@@ -361,6 +361,11 @@ func (a *App) settingsView() ui.View {
 		a.chip(tr("Естественное"), !s.ShelfDragInvert, func() { a.setShelfDragInvert(false) }),
 		a.chip(tr("Обратное"), s.ShelfDragInvert, func() { a.setShelfDragInvert(true) }),
 	).Spacing(8).CrossAlign(layout.CrossCenter)
+	// Фон-«метаболлы»: капли цвета акцента дрейфуют и сливаются за содержимым.
+	bgChips := ui.HBox(
+		a.chip(tr("Статичный"), !s.MetaBalls, func() { a.setMetaBalls(false) }),
+		a.chip(tr("Метаболлы"), s.MetaBalls, func() { a.setMetaBalls(true) }),
+	).Spacing(8).CrossAlign(layout.CrossCenter)
 
 	// В Wayland нажатия доходят до X-сервера, только пока фокус у окна X11-программы.
 	keysHint := tr("Сочетание работает, даже когда окно Граммофона не в фокусе.")
@@ -373,6 +378,7 @@ func (a *App) settingsView() ui.View {
 			row(tr("Язык интерфейса"), "", langChips),
 			row(tr("Горизонтальная прокрутка"), tr("Колесо над полкой листает её вбок — или полки двигаются перетаскиванием, а колесо крутит страницу."), dragChips),
 			row(tr("Направление перетаскивания"), tr("Естественное — лента следует за рукой; обратное — как полоса прокрутки."), dirChips),
+			row(tr("Фон"), tr("Полупрозрачные капли цвета акцента дрейфуют и сливаются за содержимым окна."), bgChips),
 			accent,
 		),
 		card(tr("Глобальные клавиши"),
@@ -433,6 +439,11 @@ func (a *App) setLang(v string) {
 // setShelfDrag включает перемещение полок перетаскиванием вместо колеса.
 func (a *App) setShelfDrag(v bool) {
 	a.settings.Update(func(s *settings.Settings) { s.ShelfDrag = v })
+}
+
+// setMetaBalls включает фон-«метаболлы»: капли за содержимым окна.
+func (a *App) setMetaBalls(v bool) {
+	a.settings.Update(func(s *settings.Settings) { s.MetaBalls = v })
 }
 
 // setShelfDragInvert меняет направление перетаскивания полок.

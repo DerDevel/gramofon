@@ -45,6 +45,7 @@ your account over MTProto.
 - **Readable menus** — headings, sections and hints are set in distinct sizes and weights, separated by rules; long names don't wrap and aren't cut off — under the cursor the line scrolls by itself.
 - **Global hotkeys** — assign combinations in settings and control the player from any app: `Ctrl+P`, `Shift+F7` or a single special key like `F9`.
 - **Light and dark themes** — with a custom accent color.
+- **Living background** — optional, in settings («Appearance → Background»): translucent drops in the accent color drift and merge behind the window's content.
 - **Two languages** — Russian and English interface: switched in settings, follows the system by default.
 - **Shelves your way** — horizontal scrolling by mouse wheel or by dragging (with a direction option).
 - **Updates** — the app notices a fresh GitHub release by itself and offers to open its page; a download icon glows on the right of the header while the library is still fetching.

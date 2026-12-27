@@ -43,6 +43,7 @@ type Settings struct {
 	Lang            string            `json:"lang"`              // "", "ru" или "en"; пусто — как у системы
 	ShelfDrag       bool              `json:"shelf_drag"`        // полки двигаются перетаскиванием, а не колесом
 	ShelfDragInvert bool              `json:"shelf_drag_invert"` // обратное направление: как полоса прокрутки
+	MetaBalls       bool              `json:"meta_balls"`        // анимированный фон-«метаболлы» за содержимым
 	Listening       bool              `json:"listening"`         // играющий трек попадает во вкладку «музыка» профиля
 	Hotkeys         map[string]string `json:"hotkeys,omitempty"` // действие → комбинация («Ctrl+Alt+P»)
 	APIID           int               `json:"api_id,omitempty"`
