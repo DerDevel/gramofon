@@ -25,11 +25,11 @@ your account over MTProto.
 |:---:|:---:|
 | ![Track menu](docs/screenshots/track-menu.png) | ![Living background](docs/screenshots/home-dark.png) |
 
-| Home | Playback queue |
+| **Playback queue** | **Search across Telegram** |
 |:---:|:---:|
-| ![Home](docs/screenshots/home-dark.png) | ![Queue](docs/screenshots/queue.png) |
-| **Search across Telegram** | **Library** |
-| ![Search](docs/screenshots/search.png) | ![Library](docs/screenshots/library.png) |
+| ![Queue](docs/screenshots/queue.png) | ![Search](docs/screenshots/search.png) |
+| **Library** | **Favorites** |
+| ![Library](docs/screenshots/library.png) | ![Favorites](docs/screenshots/liked.png) |
 | **Light theme** | **Settings** |
 | ![Light theme](docs/screenshots/home-light.png) | ![Settings](docs/screenshots/settings-dark.png) |
 | **Music channel catalog** | **Search inside the catalog** |

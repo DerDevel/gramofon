@@ -25,11 +25,11 @@
 |:---:|:---:|
 | ![Меню трека](docs/screenshots/track-menu.png) | ![Живой фон](docs/screenshots/home-dark.png) |
 
-| Главная | Очередь воспроизведения |
+| **Очередь воспроизведения** | **Поиск по всему Telegram** |
 |:---:|:---:|
-| ![Главная](docs/screenshots/home-dark.png) | ![Очередь](docs/screenshots/queue.png) |
-| **Поиск по всему Telegram** | **Медиатека** |
-| ![Поиск](docs/screenshots/search.png) | ![Медиатека](docs/screenshots/library.png) |
+| ![Очередь](docs/screenshots/queue.png) | ![Поиск](docs/screenshots/search.png) |
+| **Медиатека** | **Любимое** |
+| ![Медиатека](docs/screenshots/library.png) | ![Любимое](docs/screenshots/liked.png) |
 | **Светлая тема** | **Настройки** |
 | ![Светлая тема](docs/screenshots/home-light.png) | ![Настройки](docs/screenshots/settings-dark.png) |
 | **Каталог музыкальных каналов** | **Поиск по каталогу** |
