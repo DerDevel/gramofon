@@ -111,12 +111,23 @@ func (a *App) trackCardsPlay(tracks []domain.Track, limit int, play func(i int))
 	cards := make([]ui.View, len(visible))
 	for i, t := range visible {
 		i := i
-		// Правый щелчок по карточке — то же меню трека, что по строке в
-		// списках: полка не второй класс.
-		cards[i] = rowMenu(a.coverCard(t, t.DisplayTitle(), t.DisplayArtist(), func() { play(i) }),
-			func() { a.openTrackMenu(t) })
+		cards[i] = a.trackCard(t, func() { play(i) })
 	}
 	return cards
+}
+
+// trackCard — карточка трека на полке: обложка, название и исполнитель
+// бегущими строками (наведение на карточку листает длинное), клик играет
+// полку с этого места, правый щелчок открывает меню трека.
+func (a *App) trackCard(t domain.Track, play func()) ui.View {
+	const text = shelfSide - 2*cardPad
+	text_ := a.marquee(line(t.DisplayTitle(), stCardTitle), line(t.DisplayArtist(), stCardText)).ofRow()
+	lines := ui.VBox(text_, ui.VBox().MainWeight(1)).
+		CrossAlign(layout.CrossStretch).MinHeight(cardText).MaxHeight(cardText)
+	card := plainButton().Content(ui.VBox(a.cover(t, coverSide), lines).Spacing(8).CrossAlign(layout.CrossStretch)).
+		Style(stShelfCard).MinWidth(shelfSide).MaxWidth(shelfSide).OnClick(play)
+	// Наведение на карточку целиком (значок, обложка, поля) листает строки.
+	return rowMenu(card, func() { a.openTrackMenu(t) }, text_.setHover)
 }
 
 // coverCard — карточка с обложкой: сверху обложка, под ней название и

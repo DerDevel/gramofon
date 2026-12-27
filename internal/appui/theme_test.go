@@ -53,7 +53,7 @@ func TestOnAccentContrast(t *testing.T) {
 }
 
 func TestStyleRules(t *testing.T) {
-	rules := styleRules(BuildTheme(false, "#FFC91A"), "Inter", append([]string{"#34C77B"}, settings.Presets...))
+	rules := styleRules(BuildTheme(false, "#FFC91A"), "Inter", append([]string{"#34C77B"}, settings.Presets...), false)
 	names := map[string]bool{}
 	for _, r := range rules {
 		names[r.Sel.Name] = true
@@ -62,6 +62,18 @@ func TestStyleRules(t *testing.T) {
 		if !names[want] {
 			t.Errorf("нет стиля %q", want)
 		}
+	}
+	// «Жидкое стекло» переопределяет крупные поверхности: их стили есть и в
+	// базовом наборе, и в стеклянном дополнении.
+	glass := styleRules(BuildTheme(true, "#FA9000"), "Inter", settings.Presets, true)
+	gnames := map[string]int{}
+	for _, r := range glass {
+		if r.Sel.Name == stCard {
+			gnames[stCard]++
+		}
+	}
+	if gnames[stCard] < 2 {
+		t.Errorf("стекло не переопределяет карточку: переопределений %d", gnames[stCard])
 	}
 }
 

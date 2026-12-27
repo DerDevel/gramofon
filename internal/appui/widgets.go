@@ -515,25 +515,32 @@ func (a *App) trackRow(t domain.Track, current bool, onPlay func()) ui.View {
 // меню трека, как кнопка «Ещё». Контроллер правой кнопки стоит на обёртке:
 // щелчок по любой части строки — названию, обложке, просвету между кнопками —
 // доходит до неё пузырём; свой левый контроллер строки правую кнопку не
-// забирает.
+// забирает. onHover, если задан, докладывает о курсоре над обёрткой — так
+// строки и карточки сообщают бегущему тексту, что его читают.
 type rowMenuView struct {
 	ui.ViewBase[rowMenuView]
-	child ui.View
-	open  func()
+	child   ui.View
+	open    func()
+	onHover func(bool)
 }
 
-// rowMenu отдаёт строку в обёртку с меню по правой кнопке.
-func rowMenu(child ui.View, open func()) *rowMenuView {
+// rowMenu отдаёт строку в обёртку с меню по правой кнопке; onHover —
+// необязательный доклад о наведении (nil — не нужен).
+func rowMenu(child ui.View, open func(), onHover ...func(bool)) *rowMenuView {
 	v := &rowMenuView{child: child, open: open}
+	if len(onHover) > 0 {
+		v.onHover = onHover[0]
+	}
 	v.Self = v
 	return v
 }
 
-// rowMenuWidget — контейнер строки; переживает пересборки и хранит свежий
-// обработчик (объявление создаётся заново при каждой сборке).
+// rowMenuWidget — контейнер строки; переживает пересборки и хранит свежие
+// обработчики (объявление создаётся заново при каждой сборке).
 type rowMenuWidget struct {
 	gui.WidgetBase
-	open func()
+	open    func()
+	onHover func(bool)
 }
 
 func (w *rowMenuWidget) SetChild(child gui.Widget) {
@@ -558,13 +565,21 @@ func (v *rowMenuView) Mount(ctx ui.BuildContext) gui.Widget {
 		}
 	})
 	w.AddEventController(click)
+	// Наведение — Contains: под курсором обычно стоит содержимое обёртки.
+	motion := gui.NewMotionEventController()
+	motion.ConnectContainsHover(func(hover bool) {
+		if w.onHover != nil {
+			w.onHover(hover)
+		}
+	})
+	w.AddEventController(motion)
 	ctx.SetState(w) // сам виджет — цель, в которую сборка ставит строку
 	return w
 }
 
 func (v *rowMenuView) Update(ctx ui.BuildContext, _ gui.Widget) {
 	w := ctx.State().(*rowMenuWidget)
-	w.open = v.open
+	w.open, w.onHover = v.open, v.onHover
 	ctx.UpdateChild(w, v.child)
 }
 

@@ -240,8 +240,10 @@ func dialogShadow() style.Shadow {
 
 // styleRules — база modern плюс переопределения DESIGN.md. Зависит от темы,
 // поэтому пересобирается при каждой смене темы или акцента. swatches —
-// акценты, для которых нужны стили образцов цвета.
-func styleRules(t Theme, family string, swatches []string) []style.Rule {
+// акценты, для которых нужны стили образцов цвета. glass — под живой фон:
+// крупные поверхности становятся полупрозрачными («жидкое стекло»), капли
+// метаболлов просвечивают сквозь них.
+func styleRules(t Theme, family string, swatches []string, glass bool) []style.Rule {
 	// Заголовки — плотные, вес 700; бровки — разреженные заглавные 300;
 	// тело — спокойные 400. Иерархию несёт вес, а не цвет.
 	text := func(name string, c color.NRGBA, size float32, weight style.FontWeight) style.Rule {
@@ -270,6 +272,20 @@ func styleRules(t Theme, family string, swatches []string) []style.Rule {
 		}
 	}
 	dialog := dialogShadow()
+
+	// Наведение на строки и карточки. В стекле (под живым фоном) подсветка —
+	// полупрозрачная заливка с примесью акцента, у карточек ещё и кромка;
+	// на статичном фоне — прежний плоский тон. Правила для играющего ряда
+	// (stRowCurrent) стоят после и перекрывают эти: красный зарезервирован.
+	hoverFill, pressFill := t.Hover, t.Press
+	var hoverEdge color.Color = color.Transparent
+	cardHoverBorder := float32(0)
+	if glass {
+		hoverFill = withAlpha(mix(t.Panel, t.Accent, 0.07), 140)
+		pressFill = withAlpha(mix(t.Panel, t.Accent, 0.12), 170)
+		hoverEdge = withAlpha(mix(t.Line, t.Accent, 0.35), 150)
+		cardHoverBorder = 1
+	}
 
 	rules := modern.Rules(modern.Options{Dark: t.Dark, AccentColor: t.Accent, FontFamily: family, FontSize: 14})
 	for name := range radii {
@@ -324,8 +340,8 @@ func styleRules(t Theme, family string, swatches []string) []style.Rule {
 		style.Name(stCard).BackgroundColor(t.Panel).BorderColor(t.Line).BorderWidth(1).Radius(radii[stCard]),
 		style.Name(stDialog).BackgroundColor(t.Panel).BorderColor(color.Transparent).BorderWidth(0).Radius(radii[stCard]).Shadow(dialog),
 		style.Name(stRow).BackgroundColor(color.Transparent).BorderWidth(0).Radius(radii[stRow]),
-		style.Name(stRow).State(style.Hovered).BackgroundColor(t.Hover).BorderWidth(0),
-		style.Name(stRow).State(style.Pressed).BackgroundColor(t.Press).BorderWidth(0),
+		style.Name(stRow).State(style.Hovered).BackgroundColor(hoverFill).BorderWidth(0),
+		style.Name(stRow).State(style.Pressed).BackgroundColor(pressFill).BorderWidth(0),
 		// Играющий трек — «прямо сейчас»: единственный красный в системе.
 		style.Name(stRowCurrent).BackgroundColor(withAlpha(t.Live, 22)).BorderWidth(0).Radius(radii[stRow]),
 		style.Name(stRowCurrent).State(style.Hovered).BackgroundColor(withAlpha(t.Live, 34)).BorderWidth(0),
@@ -334,12 +350,12 @@ func styleRules(t Theme, family string, swatches []string) []style.Rule {
 		style.Name(stPlayer).BackgroundColor(t.Panel2).BorderColor(color.Transparent).BorderWidth(0).Radius(radii[stPlayer]),
 
 		style.Name(stShelfCard).BackgroundColor(color.Transparent).BorderWidth(0).Radius(radii[stShelfCard]),
-		style.Name(stShelfCard).State(style.Hovered).BackgroundColor(t.Hover).BorderWidth(0),
-		style.Name(stShelfCard).State(style.Pressed).BackgroundColor(t.Press).BorderWidth(0),
+		style.Name(stShelfCard).State(style.Hovered).BackgroundColor(hoverFill).BorderColor(hoverEdge).BorderWidth(cardHoverBorder),
+		style.Name(stShelfCard).State(style.Pressed).BackgroundColor(pressFill).BorderColor(hoverEdge).BorderWidth(cardHoverBorder),
 		// Карточка выбора — media-thumb: почти прямые углы, hairline-рамка.
 		style.Name(stSelectCard).BackgroundColor(t.Panel).BorderColor(t.Line).BorderWidth(1),
-		style.Name(stSelectCard).State(style.Hovered).BackgroundColor(mix(t.Panel, t.Text, .04)).BorderColor(t.Line).BorderWidth(1),
-		style.Name(stSelectCard).State(style.Pressed).BackgroundColor(t.Hover).BorderColor(t.Line).BorderWidth(1),
+		style.Name(stSelectCard).State(style.Hovered).BackgroundColor(hoverFill).BorderColor(hoverEdge).BorderWidth(cardHoverBorder),
+		style.Name(stSelectCard).State(style.Pressed).BackgroundColor(pressFill).BorderColor(hoverEdge).BorderWidth(cardHoverBorder),
 		// Плитка страницы — блок подписи: сплошной акцент, как logo-block.
 		style.Name(stPageTile).BackgroundColor(t.Accent).BorderWidth(0).Radius(radii[stPageTile]),
 		style.Name(stCircle).BackgroundColor(t.Panel2).BorderWidth(0).Radius(radii[stCircle]),
@@ -413,6 +429,20 @@ func styleRules(t Theme, family string, swatches []string) []style.Rule {
 		if c, ok := ParseAccent(hex); ok {
 			rules = append(rules, style.Name(stSwatchPrefix+strings.ToUpper(hex)).BackgroundColor(c).BorderWidth(0).Radius(15))
 		}
+	}
+	if glass {
+		// «Жидкое стекло» под живой фон: содержимое мерцает сквозь крупные
+		// поверхности, кромка слегка подсвечена акцентом. Мелкие и текстовые
+		// элементы (чипы, кнопки, тост) остаются плотными — читаемость прежде
+		// эффекта; QR-карточка белая и плотная: код снимается камерой.
+		edge := withAlpha(mix(t.Line, t.Accent, 0.35), 165)
+		rules = append(rules,
+			style.Name(stCard).BackgroundColor(withAlpha(t.Panel, 198)).BorderColor(edge).BorderWidth(1).Radius(radii[stCard]),
+			style.Name(stPlayer).BackgroundColor(withAlpha(t.Panel2, 185)).BorderWidth(0).Radius(radii[stPlayer]),
+			style.Name(stDialog).BackgroundColor(withAlpha(t.Panel, 214)).BorderColor(withAlpha(mix(t.Line, t.Accent, 0.3), 175)).BorderWidth(1).Radius(radii[stCard]).Shadow(dialog),
+			style.Name(stInput).BackgroundColor(withAlpha(t.Panel2, 182)).BorderColor(withAlpha(mix(t.Muted, t.Accent, 0.35), 160)).BorderWidth(1).Radius(radii[stInput]),
+			style.Name(stErrorBox).BackgroundColor(withAlpha(t.Soft, 200)).BorderWidth(0).Radius(radii[stErrorBox]),
+		)
 	}
 	return rules
 }

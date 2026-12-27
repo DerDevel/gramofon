@@ -592,7 +592,7 @@ func (a *App) build(app ui.App) ui.RootView {
 		Content(ui.VBox(ui.Build(a.root)).ID(shellID).CrossAlign(layout.CrossStretch))
 	a.guardDirty = true
 	swatches := append([]string{s.Accent}, settings.Presets...)
-	return ui.Root().StyleSheet(style.Sheet(styleRules(theme, fontFamily(app.Settings().FontFamily()), swatches)...)).Windows(window)
+	return ui.Root().StyleSheet(style.Sheet(styleRules(theme, fontFamily(app.Settings().FontFamily()), swatches, s.MetaBalls)...)).Windows(window)
 }
 
 // isDark решает, тёмная ли сейчас тема. При «системной» сначала смотрим на

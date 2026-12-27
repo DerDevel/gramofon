@@ -77,6 +77,11 @@ type marqueeWidget struct {
 	lay *marqueeLayout
 }
 
+// ClipAll — подпись рисуется за пределами окна (она уезжает влево целиком),
+// поэтому окно обязано клипать и себя, и всех потомков по своему
+// распределению: без этого длинное название заливало бы соседние кнопки ряда.
+func (w *marqueeWidget) ClipMode() gui.ClipMode { return gui.ClipAll }
+
 func newMarqueeWidget() *marqueeWidget {
 	w := &marqueeWidget{lay: &marqueeLayout{}}
 	w.SetLayoutManager(w.lay)
