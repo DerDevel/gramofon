@@ -141,7 +141,10 @@ func (a *App) startRecording() {
 			}
 		case exists(root, "rec"):
 			frame++
-			if a.snapshotImage(root, fmt.Sprintf("frame-%05d", frame), 1, png.BestSpeed) {
+			// Полсамого окна: полный рендер на большой площади идёт около
+			// секунды, и запись превращается в слайдшоу; полразмера вчетверо
+			// быстрее, а для гифки ширины 620 достаточно.
+			if a.snapshotImage(root, fmt.Sprintf("frame-%05d", frame), 0.5, png.BestSpeed) {
 				// Длительность кадра — время до снимка следующего; первому даётся пауза записи.
 				d := recordEvery
 				if !last.IsZero() {
