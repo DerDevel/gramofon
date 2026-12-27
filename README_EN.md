@@ -21,6 +21,10 @@ your account over MTProto.
 
 </div>
 
+| **Track menu** | **Living background and glass** |
+|:---:|:---:|
+| ![Track menu](docs/screenshots/track-menu.png) | ![Living background](docs/screenshots/home-dark.png) |
+
 | Home | Playback queue |
 |:---:|:---:|
 | ![Home](docs/screenshots/home-dark.png) | ![Queue](docs/screenshots/queue.png) |

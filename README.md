@@ -21,6 +21,10 @@
 
 </div>
 
+| **Меню трека** | **Живой фон и стекло** |
+|:---:|:---:|
+| ![Меню трека](docs/screenshots/track-menu.png) | ![Живой фон](docs/screenshots/home-dark.png) |
+
 | Главная | Очередь воспроизведения |
 |:---:|:---:|
 | ![Главная](docs/screenshots/home-dark.png) | ![Очередь](docs/screenshots/queue.png) |
