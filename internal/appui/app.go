@@ -70,6 +70,7 @@ type PageKind int8
 const (
 	PageLiked PageKind = iota
 	PageRecent
+	PageCached // скачанные треки (кэш для офлайна)
 	PagePlaylist
 	PageSource // канал или диалог
 	PageArtist
@@ -247,6 +248,13 @@ type App struct {
 	stopDialogAnim func()
 	stopToast      func()
 
+	cachedByID map[string]domain.Track // треки индекса по ID: страница «Скачанные»
+	cachedRev  int                     // редакция индекса, на которой собран cachedByID
+
+	metaStart time.Time // общий отсчёт времени капель (фон и стекло панелей)
+	metaW     float32   // размер окна, при котором нарисованы капли
+	metaH     float32
+
 	media    *desktop.Media    // системный медиа-виджет (MPRIS); nil, если шины нет
 	artDir   string            // файлы обложек для виджета
 	artMu    sync.Mutex        // artFiles читается из потока D-Bus и потока обложек
@@ -397,6 +405,34 @@ func (a *App) atIndex() *search.Index {
 	a.gwMu.RLock()
 	defer a.gwMu.RUnlock()
 	return a.index
+}
+
+// cachedTracks — что лежит в кэше: треки индекса по идентификаторам файлов
+// кэша, новые загрузки первыми, и суммарный размер. Сопоставление
+// пересобирается только при смене редакции индекса — страница собирается
+// часто, а индекс на десятках тысяч треков обходится недёшево.
+func (a *App) cachedTracks() ([]domain.Track, int64) {
+	files := a.cache.List()
+	total := int64(0)
+	for _, f := range files {
+		total += f.Size
+	}
+	x := a.atIndex()
+	rev := x.Rev()
+	if a.cachedRev != rev || a.cachedByID == nil {
+		a.cachedRev = rev
+		a.cachedByID = map[string]domain.Track{}
+		for _, tr := range x.Tracks() {
+			a.cachedByID[tr.ID] = tr
+		}
+	}
+	out := make([]domain.Track, 0, len(files))
+	for _, f := range files {
+		if tr, ok := a.cachedByID[f.ID]; ok {
+			out = append(out, tr)
+		}
+	}
+	return out, total
 }
 
 // setGateway подменяет шлюз (демо → Telegram и обратно) вместе с индексом

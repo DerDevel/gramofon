@@ -174,6 +174,12 @@ func (a *App) libraryView() ui.View {
 	// сверху вниз, а не одним текстом.
 	kind := tr("Подборка")
 	switch pg.Kind {
+	case PageCached:
+		// Скачанные треки: они уже в кэше, играются мгновенно и доступны офлайн.
+		title, kind, more = tr("Скачанные"), tr("Загрузки"), false
+		var size int64
+		tracks, size = a.cachedTracks()
+		hint = tr(" · ") + humanSize(size)
 	case PageRecent:
 		title, tracks, kind = tr("Недавние"), a.lib.Recent(), tr("История")
 	case PagePlaylist:
@@ -216,6 +222,9 @@ func (a *App) libraryView() ui.View {
 	switch {
 	case len(tracks) > 0:
 		rows = append(rows, a.trackList(tracks))
+	case pg.Kind == PageCached:
+		rows = append(rows, a.emptyState(a.icons.download, tr("Скачанных треков ещё нет"),
+			tr("Они появляются, когда вы слушаете музыку, и хранятся, чтобы открываться мгновенно.")))
 	case pg.Kind == PageSource:
 		rows = append(rows, a.emptyState(a.icons.at, tr("Музыка ещё собирается"),
 			tr("Это занимает около минуты. Если канал закрытый, его музыка недоступна.")))

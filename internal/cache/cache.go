@@ -226,6 +226,32 @@ func (c *Cache) stored() ([]entry, error) {
 	return files, nil
 }
 
+// CachedTrack — файл трека, лежащий в кэше целиком.
+type CachedTrack struct {
+	ID   string    // идентификатор трека (имя файла без расширения)
+	Size int64     // байт в файле
+	At   time.Time // когда файл последний раз менялся
+}
+
+// List перечисляет треки, лежащие в кэше целиком, — новые загрузки первыми.
+// Недокачанные (*.part) в перечень не входят.
+func (c *Cache) List() []CachedTrack {
+	entries, err := c.stored()
+	if err != nil {
+		return nil
+	}
+	out := make([]CachedTrack, 0, len(entries))
+	for _, e := range entries {
+		id := strings.TrimSuffix(filepath.Base(e.path), filepath.Ext(e.path))
+		if id == "" {
+			continue
+		}
+		out = append(out, CachedTrack{ID: id, Size: e.info.Size(), At: e.info.ModTime()})
+	}
+	slices.SortFunc(out, func(a, b CachedTrack) int { return b.At.Compare(a.At) })
+	return out
+}
+
 // File — файл трека из кэша: готовый целиком или ещё загружающийся.
 type File struct {
 	ctx  context.Context

@@ -61,8 +61,10 @@ func TestInstall(t *testing.T) {
 
 func TestInTempDir(t *testing.T) {
 	// `go run` собирает программу в /tmp/go-build…/exe/имя — после перезагрузки
-	// файла не станет, и launcher на него оказался бы мёртвой ссылкой.
-	if !inTempDir(filepath.Join(t.TempDir(), "go-build1", "b001", "exe", "gramofon")) {
+	// файла не станет, и launcher на него оказался бы мёртвой ссылкой. Путь
+	// строится от os.TempDir(), как его считает и сама проверка: t.TempDir
+	// подчиняется GOTMPDIR и с os.TempDir расходится.
+	if !inTempDir(filepath.Join(os.TempDir(), "go-build1", "b001", "exe", "gramofon")) {
 		t.Error("файл во временном каталоге не распознан")
 	}
 	if inTempDir(filepath.Join(os.TempDir()+"-other", "gramofon")) {

@@ -57,24 +57,24 @@ func (a *App) metaballs(t Theme) *metaballsView {
 // (Update до DrawImage — контракт graphics.Image).
 type metaballsWidget struct {
 	gui.WidgetBase
+	app   *App
 	t     Theme
 	tex   graphics.Image
 	buf   *image.NRGBA
-	start time.Time // для дрейфа капель
-	stop  func()    // таймер анимации; nil — анимация стоит
-	on    bool      // включена ли настройка
+	stop  func() // таймер анимации; nil — анимация стоит
+	on    bool   // включена ли настройка
 }
 
 func (v *metaballsView) Mount(_ ui.BuildContext) gui.Widget {
-	return &metaballsWidget{}
+	return &metaballsWidget{app: v.app}
 }
 
 func (v *metaballsView) Update(_ ui.BuildContext, widget gui.Widget) {
 	w := widget.(*metaballsWidget)
 	w.t = v.t
 	on := v.app.settings.Get().MetaBalls
-	if on && !w.on {
-		w.start = time.Now()
+	if on && w.stop == nil && w.app.metaStart.IsZero() {
+		w.app.metaStart = time.Now() // общий отсчёт времени и для стекла панелей
 	}
 	w.on = on
 	if on && w.stop == nil {
@@ -104,6 +104,9 @@ func (w *metaballsWidget) Paint(p gui.Painter) {
 	if !w.on || size.Width <= 0 || size.Height <= 0 {
 		return
 	}
+	// Размер и общий отсчёт времени — и стеклу панелей: капли в панели
+	// рисуются на тех же позициях окна, что и здесь.
+	w.app.metaW, w.app.metaH = size.Width, size.Height
 	lowW := max(int(size.Width/metaballsScale), 1)
 	lowH := max(int(size.Height/metaballsScale), 1)
 	if w.buf == nil || w.buf.Bounds().Dx() != lowW || w.buf.Bounds().Dy() != lowH {
@@ -123,7 +126,7 @@ func (w *metaballsWidget) Paint(p gui.Painter) {
 			return // текстуру не дали — кадр пропускаем, попробуем в следующий
 		}
 	}
-	drawMetaballs(w.buf, w.t, time.Since(w.start), size)
+	drawMetaballs(w.buf, w.t, time.Since(w.app.metaStart), size)
 	if err := w.tex.Update(w.buf); err != nil {
 		return
 	}

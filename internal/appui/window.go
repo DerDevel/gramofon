@@ -177,6 +177,7 @@ func (a *App) rail(t Theme) ui.View {
 		padded(sectionMark(tr("ПОДБОРКИ")), geometry.Insets{Left: 1, Bottom: 6}),
 		item(a.icons.heart, tr("Любимое"), on(Page{Kind: PageLiked}), func() { a.openPage(Page{Kind: PageLiked}) }),
 		item(a.icons.clock, tr("Недавние"), on(Page{Kind: PageRecent}), func() { a.openPage(Page{Kind: PageRecent}) }),
+		item(a.icons.download, tr("Скачанные"), on(Page{Kind: PageCached}), func() { a.openPage(Page{Kind: PageCached}) }),
 		heading(tr("ПЛЕЙЛИСТЫ"), tr("Новый плейлист"), a.promptPlaylist),
 	}
 	playlists := a.libData.Get().Playlists
@@ -418,6 +419,11 @@ func (a *App) dialogLayer() ui.View {
 	if d.Kind == "" {
 		return ui.HBox().Visible(false)
 	}
+	// В тёмной теме вуаль темнее: лёгкое затемнение на почти чёрном фоне не видно.
+	strength := 0.3
+	if a.theme.Peek().Dark {
+		strength = 0.66
+	}
 	// Ширина панели: очередь шире остальных в 2,5 раза — строки с обложкой,
 	// сердечком и меню помещаются в одну линию; каталог каналов — шире меню:
 	// названия каналов и подписчики читаются в одну строку.
@@ -432,21 +438,25 @@ func (a *App) dialogLayer() ui.View {
 	// не хватает высоты: панель центрируется и ни при каком окне не уходит за
 	// его края. Вес нужен только для уступки: на свободное место колонка не
 	// растёт, panelView меряет детей по содержимому.
-	panel := ui.VBox(dialogPanel(8, a.dialogContent(d)...).MainWeight(1)).
-		Style(stDialog).Paddings(in(20)).MinWidth(wMin).MaxWidth(wMax).MainWeight(1)
+	inner := ui.VBox(dialogPanel(8, a.dialogContent(d)...).MainWeight(1)).Paddings(in(20))
+	// Включённые метаболлы — панель стеклянная: размытые капли фона рисуются
+	// внутри неё, на тех же позициях окна. Выключенные — плотная панель
+	// с тенью, как раньше.
+	veil := func() float64 { return p * strength }
+	var panel ui.View
+	if a.settings.Get().MetaBalls {
+		panel = a.glassPanel(a.theme.Peek(), inner, veil).MinWidth(wMin).MaxWidth(wMax)
+	} else {
+		panel = ui.VBox(inner).Style(stDialog).MinWidth(wMin).MaxWidth(wMax)
+	}
 	// Панель лежит в рамке с полями до краёв окна и верхним отступом. Рамка
 	// центрирована, и когда отступ тает, панель поднимается на половину
 	// dialogTravel.
 	box := ui.VBox(panel).Paddings(geometry.Insets{
 		Top: float32((1-p)*dialogTravel) + dialogMargin, Bottom: dialogMargin, Left: dialogMargin, Right: dialogMargin,
 	})
-	// В тёмной теме вуаль темнее: лёгкое затемнение на почти чёрном фоне не видно.
-	strength := 0.3
-	if a.theme.Peek().Dark {
-		strength = 0.66
-	}
 	return ui.Overlay(
-		scrim(func() float64 { return p * strength }, a.closeDialog),
+		scrim(veil, a.closeDialog),
 		ui.OverlayItem(box).OnPosition(func(available, size geometry.Size, pos *geometry.Point) {
 			pos.X = (available.Width - size.Width) / 2
 			pos.Y = (available.Height - size.Height) / 2

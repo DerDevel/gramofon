@@ -163,6 +163,29 @@ func (x *Index) Sources() []domain.Source {
 	return out
 }
 
+// Tracks — все треки индекса без повторов по идентификатору (один и тот же
+// файл мог прийти из двух источников). Порядок произвольный.
+func (x *Index) Tracks() []domain.Track {
+	x.mu.RLock()
+	defer x.mu.RUnlock()
+	total := 0
+	for _, sh := range x.shelves {
+		total += len(sh.Tracks)
+	}
+	seen := make(map[string]struct{}, total)
+	out := make([]domain.Track, 0, total)
+	for _, sh := range x.shelves {
+		for _, tr := range sh.Tracks {
+			if _, dup := seen[tr.ID]; dup {
+				continue
+			}
+			seen[tr.ID] = struct{}{}
+			out = append(out, tr)
+		}
+	}
+	return out
+}
+
 // Count — сколько треков в индексе.
 func (x *Index) Count() int {
 	x.mu.RLock()
