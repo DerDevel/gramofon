@@ -221,7 +221,7 @@ const (
 // Один и тот же радиус используется для кольца фокуса, чтобы оно повторяло
 // форму.
 var radii = map[string]float32{
-	stIconButton: 20, stChip: 16, stChipOn: 16, stTab: 10, stInput: 22,
+	stIconButton: 20, stChip: 18, stChipOn: 18, stTab: 10, stInput: 22,
 	stButton: 18, stPlay: 25, stGhost: 18, stDanger: 18, stCard: 10, stRow: 6, stRailItem: 6, stPlayer: 0,
 	stShelfCard: 10, stSelectCard: 10, stPageTile: 10, stCircle: 64, stErrorBox: 4, stQR: 10, stStep: 10, stAvatar: 64,
 	stMenuItem: 4, stLiveDot: 4, stAccentBar: 2,
@@ -312,15 +312,19 @@ func styleRules(t Theme, family string, swatches []string, glass bool) []style.R
 		text(stSelectTitle, t.Text, selectTitleSize, 700),
 		text(stStepText, t.OnAccent, 12, 900),
 		text(stBody, t.Text, 16, 400),
+		// Апп-токен поверх таблицы DESIGN.md: кегль body, вес headline —
+		// вес несёт иерархию (принцип канона); подписи строк настроек.
 		text(stBodyBold, t.Text, 16, 700),
 		text(stMuted, t.Muted, 16, 400),
 		text(stSmall, t.Muted, 14, 400),
 		text(stBrand, t.Text, 18, 700),
 		text(stLogo, t.OnAccent, 14, 400),
 		text(stOnAccent, t.OnAccent, 16, 400),
-		text(stChipText, t.Text, 14, 400),
-		text(stChipOnText, t.OnAccent, 14, 700),
-		text(stGhostText, t.Text, 14, 400),
+		// Пилюли (чипы, ghost-кнопки) — кегль button 16/400: выбранный чип
+		// подчёркивается заливкой, а не весом.
+		text(stChipText, t.Text, 16, 400),
+		text(stChipOnText, t.OnAccent, 16, 400),
+		text(stGhostText, t.Text, 16, 400),
 		text(stToastText, t.BG, 14, 400),
 		text(stRailText, t.Muted, railTextSize, 400),
 		text(stRailTextActive, t.Text, railTextSize, 700),
@@ -427,7 +431,7 @@ func styleRules(t Theme, family string, swatches []string, glass bool) []style.R
 	)
 	for _, hex := range swatches {
 		if c, ok := ParseAccent(hex); ok {
-			rules = append(rules, style.Name(stSwatchPrefix+strings.ToUpper(hex)).BackgroundColor(c).BorderWidth(0).Radius(15))
+			rules = append(rules, style.Name(stSwatchPrefix+strings.ToUpper(hex)).BackgroundColor(c).BorderWidth(0).Radius(10))
 		}
 	}
 	if glass {

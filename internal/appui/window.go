@@ -30,9 +30,9 @@ func (a *App) root() ui.View {
 		canvas(func(p gui.Painter, size geometry.Size) {
 			p.FillRect(geometry.Rectangle{Size: size}, brush(t.BG))
 		}),
-		// Анимированный фон-«метаболлы», если включён в настройках: стоит
-		// в дереве всегда, при выключенной настройке ничего не рисует.
-		ui.OverlayItem(ui.Build(func() ui.View { return a.metaballs(t) })).Fill(true),
+		// Живой фон выбранного стиля, если включён в настройках: стоит
+		// в дереве всегда, при ровном фоне ничего не рисует.
+		ui.OverlayItem(ui.Build(func() ui.View { return a.background(t) })).Fill(true),
 		ui.OverlayItem(ui.Build(a.shellView)).Fill(true),
 		ui.OverlayItem(ui.Build(a.dialogLayer)).Fill(true),
 		ui.OverlayItem(ui.Build(a.toastLayer)).OnPosition(toastPosition),
@@ -439,12 +439,12 @@ func (a *App) dialogLayer() ui.View {
 	// его края. Вес нужен только для уступки: на свободное место колонка не
 	// растёт, panelView меряет детей по содержимому.
 	inner := ui.VBox(dialogPanel(8, a.dialogContent(d)...).MainWeight(1)).Paddings(in(20))
-	// Включённые метаболлы — панель стеклянная: размытые капли фона рисуются
-	// внутри неё, на тех же позициях окна. Выключенные — плотная панель
+	// Включённый живой фон — панель стеклянная: размытый кадр фона сэмплируется
+	// внутри неё, на тех же позициях окна. Ровный фон — плотная панель
 	// с тенью, как раньше.
 	veil := func() float64 { return p * strength }
 	var panel ui.View
-	if a.settings.Get().MetaBalls {
+	if a.bgStyle() != "" {
 		panel = a.glassPanel(a.theme.Peek(), inner, veil).MinWidth(wMin).MaxWidth(wMax)
 	} else {
 		panel = ui.VBox(inner).Style(stDialog).MinWidth(wMin).MaxWidth(wMax)

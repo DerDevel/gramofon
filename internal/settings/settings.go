@@ -43,7 +43,8 @@ type Settings struct {
 	Lang            string            `json:"lang"`              // "", "ru" или "en"; пусто — как у системы
 	ShelfDrag       bool              `json:"shelf_drag"`        // полки двигаются перетаскиванием, а не колесом
 	ShelfDragInvert bool              `json:"shelf_drag_invert"` // обратное направление: как полоса прокрутки
-	MetaBalls       bool              `json:"meta_balls"`        // анимированный фон-«метаболлы» за содержимым
+	MetaBalls       bool              `json:"meta_balls"`        // устарело: прежний выключатель метаболлов, мигрирует в Background
+	Background      string            `json:"background"`        // стиль живого фона: "", "metaballs", "life", "portal", "plasma", "sphere"
 	Listening       bool              `json:"listening"`         // играющий трек попадает во вкладку «музыка» профиля
 	Hotkeys         map[string]string `json:"hotkeys,omitempty"` // действие → комбинация («Ctrl+Alt+P»)
 	APIID           int               `json:"api_id,omitempty"`
@@ -78,6 +79,10 @@ func Load(path string) (*Store, error) {
 	}
 	if s.s.Accent == migratedAccent {
 		s.s.Accent = Presets[0] // жёлтый «Волны» сменился оранжевой подписью
+	}
+	// Прежний выключатель метаболлов переехал в выбор стиля фона.
+	if s.s.Background == "" && s.s.MetaBalls {
+		s.s.Background = "metaballs"
 	}
 	// Старый файл не знал о новых включённых по умолчанию функциях:
 	// отсутствие ключа — не «выключено», а «ещё не выбирал», поэтому включаем.

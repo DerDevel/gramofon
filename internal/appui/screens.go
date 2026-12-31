@@ -282,6 +282,77 @@ func (a *App) pgIcon(pg Page) *svg.Source {
 	return a.icons.note
 }
 
+// ---- Колонка настроек фиксированной ширины -----------------------------------
+
+// fixedColView — колонка, мерящаяся ровно заданной ширины: подпись с
+// подсказкой переносятся внутри неё, а следующее за колонкой управление
+// начинается на одной линии во всех строках сетки.
+type fixedColView struct {
+	ui.ViewBase[fixedColView]
+	child ui.View
+	width float32
+}
+
+// fixedCol отдаёт ребёнку колонку постоянной ширины.
+func fixedCol(width float32, child ui.View) *fixedColView {
+	v := &fixedColView{child: child, width: width}
+	v.Self = v
+	return v
+}
+
+type fixedColWidget struct {
+	gui.WidgetBase
+}
+
+func (w *fixedColWidget) SetChild(child gui.Widget) {
+	for _, old := range w.Children() {
+		if old != child {
+			w.RemoveChild(old)
+		}
+	}
+	if child != nil && child.Parent() != w {
+		w.WidgetBase.AddChild(w, child)
+	}
+}
+
+type fixedColLayout struct{ width float32 }
+
+func (l fixedColLayout) Measure(children []layout.Child, c layout.Constraint) layout.Measurement {
+	// Ширина колонки ПОСТОЯННА и не зависит от ограничения: свободный замер
+	// HBox (Unbounded) обязан видеть ту же ширину, что и финальный расклад —
+	// иначе строка раскладывается по естественной ширине подсказки одной
+	// строкой, и управления разъезжаются.
+	w := min(l.width, max(c.Max.Width, 0))
+	if len(children) == 0 {
+		return layout.Measured(c.Clamp(geometry.Size{Width: w}))
+	}
+	// Ребёнок мерится с зажатой шириной: длинные подсказки переносятся здесь.
+	m := children[0].Measure(layout.Constraint{
+		Min: geometry.Size{Width: w},
+		Max: geometry.Size{Width: w, Height: c.Max.Height},
+	})
+	return layout.Measured(c.Clamp(geometry.Size{Width: w, Height: m.Size.Height}))
+}
+
+func (l fixedColLayout) Arrange(children []layout.Child, rect geometry.Rectangle) {
+	if len(children) > 0 {
+		children[0].Arrange(rect)
+	}
+}
+
+func (v *fixedColView) Mount(ctx ui.BuildContext) gui.Widget {
+	w := &fixedColWidget{}
+	w.SetLayoutManager(fixedColLayout{width: v.width})
+	ctx.SetState(w)
+	return w
+}
+
+func (v *fixedColView) Update(ctx ui.BuildContext, _ gui.Widget) {
+	ctx.UpdateChild(ctx.State().(*fixedColWidget), v.child)
+}
+
+func (*fixedColView) Unmount(ui.BuildContext, gui.Widget) {}
+
 // settingsView — внешний вид, звук, кэш и подключение Telegram.
 func (a *App) settingsView() ui.View {
 	a.settingsRev.Get() // страница перерисовывается при каждом изменении настроек
@@ -289,12 +360,19 @@ func (a *App) settingsView() ui.View {
 	t := a.theme.Peek()
 	auth := a.auth.Get()
 
+	// row — строка настроек по сетке: подпись с подсказкой стоит в колонке
+	// СТРОГО фиксированной ширины (fixedCol), управление прижато к правому
+	// краю карточки распоркой с весом. Веса между колонками годятся плохо:
+	// LinearLayout раздаёт лишнее место поверх естественной ширины, и линия
+	// управления «плыла» от строки к строке.
+	const settingsLabelCol = 340
 	row := func(label, hint string, control ui.View) ui.View {
-		caption := ui.VBox(ui.Label(label).Style(stBodyBold)).Spacing(2).MainWeight(1)
+		caption := ui.VBox(ui.Label(label).Style(stBodyBold)).Spacing(2)
 		if hint != "" {
 			caption = caption.Children(ui.Label(label).Style(stBodyBold), ui.Label(hint).Style(stSmall).WrapMode(gui.WrapWordChar))
 		}
-		return ui.HBox(caption, control).Spacing(20).CrossAlign(layout.CrossCenter)
+		return ui.HBox(fixedCol(settingsLabelCol, caption), ui.HBox().MainWeight(1), control).
+			Spacing(20).CrossAlign(layout.CrossCenter)
 	}
 	card := func(title string, rows ...ui.View) ui.View {
 		return ui.VBox(append([]ui.View{eyebrow(title)}, rows...)...).
@@ -315,32 +393,30 @@ func (a *App) settingsView() ui.View {
 		a.chip("English", s.Lang == "en", func() { a.setLang("en") }),
 	).Spacing(8).CrossAlign(layout.CrossCenter)
 
-	// Образцы акцента; выбранный обведён кольцом.
-	swatches := make([]ui.View, 0, len(settings.Presets)+3)
+	// Образцы акцента; выбранный обведён кольцом (отступ in(4) — по шкале).
+	swatches := make([]ui.View, 0, len(settings.Presets))
 	for _, hex := range settings.Presets {
 		hex := hex
 		var swatch ui.View = plainButton().Style(stSwatchPrefix+hex).Tooltip(hex).Padding(0).
 			MinSize(30, 30).MaxSize(30, 30).OnClick(func() { a.setAccent(hex) })
 		if strings.EqualFold(s.Accent, hex) {
-			swatch = ui.HBox(swatch).Style(stSwatchRing).Paddings(in(3))
+			swatch = ui.HBox(swatch).Style(stSwatchRing).Paddings(in(4))
 		}
 		swatches = append(swatches, swatch)
 	}
 	if !slices.Contains(settings.Presets, s.Accent) {
 		swatches = append(swatches, ui.HBox(plainButton().Style(stSwatchPrefix+s.Accent).Padding(0).MinSize(30, 30).MaxSize(30, 30)).
-			Style(stSwatchRing).Paddings(in(3)))
+			Style(stSwatchRing).Paddings(in(4)))
 	}
-	swatches = append(swatches, ui.HBox().MainWeight(1),
-		inputField(a.icons.plus, tr("Свой #RRGGBB"), &a.customHex, dropArg(a.applyCustomAccent)).MinWidth(200),
-		button(tr("Применить"), false, a.applyCustomAccent),
-	)
-	// Образцы выносятся на отдельную строку: рядом с пояснением они отнимали
-	// у него ширину, и пояснение сворачивалось в узкий столбик.
+	// Управление «Акцент» в общей сетке: ряд свотчей, под ним своё значение
+	// и «Применить» — обе строки помещаются в колонку управления.
 	accent := ui.VBox(
-		ui.Label(tr("Акцент")).Style(stBodyBold),
-		ui.Label(tr("Цвет плиток, прогресса и маркеров.")).Style(stSmall).WrapMode(gui.WrapWordChar),
 		ui.HBox(swatches...).Spacing(12).CrossAlign(layout.CrossCenter),
-	).Spacing(8).CrossAlign(layout.CrossStretch)
+		ui.HBox(
+			inputField(a.icons.plus, tr("Свой #RRGGBB"), &a.customHex, dropArg(a.applyCustomAccent)).MinWidth(200),
+			button(tr("Применить"), false, a.applyCustomAccent),
+		).Spacing(12).CrossAlign(layout.CrossCenter),
+	).Spacing(8).CrossAlign(layout.CrossStart)
 
 	volume := ui.HBox(ui.Icon(a.icons.volume).Size(iconSize).Style(stIcon),
 		a.slider(func() float64 { return s.Volume }, a.setVolume, t, nil).MinWidth(220).MaxWidth(220).MinHeight(22),
@@ -370,11 +446,19 @@ func (a *App) settingsView() ui.View {
 		a.chip(tr("Естественное"), !s.ShelfDragInvert, func() { a.setShelfDragInvert(false) }),
 		a.chip(tr("Обратное"), s.ShelfDragInvert, func() { a.setShelfDragInvert(true) }),
 	).Spacing(8).CrossAlign(layout.CrossCenter)
-	// Фон-«метаболлы»: капли цвета акцента дрейфуют и сливаются за содержимым.
-	bgChips := ui.HBox(
-		a.chip(tr("Статичный"), !s.MetaBalls, func() { a.setMetaBalls(false) }),
-		a.chip(tr("Метаболлы"), s.MetaBalls, func() { a.setMetaBalls(true) }),
-	).Spacing(8).CrossAlign(layout.CrossCenter)
+	// Фон: ровный или живая анимация — метаболлы, клеточная жизнь, портал,
+	// плазма, сфера. Порядок чипов — порядок bgStyles; шесть чипов складываются
+	// в два ряда по три, чтобы не раздвигать строку и не ломать сетку.
+	var bgChipViews []ui.View
+	for _, style := range bgStyles {
+		style := style
+		bgChipViews = append(bgChipViews, a.chip(tr(bgLabel(style)), s.Background == style,
+			func() { a.setBackground(style) }))
+	}
+	bgChips := ui.VBox(
+		ui.HBox(bgChipViews[0:3]...).Spacing(8).CrossAlign(layout.CrossCenter),
+		ui.HBox(bgChipViews[3:6]...).Spacing(8).CrossAlign(layout.CrossCenter),
+	).Spacing(8)
 
 	// В Wayland нажатия доходят до X-сервера, только пока фокус у окна X11-программы.
 	keysHint := tr("Сочетание работает, даже когда окно Граммофона не в фокусе.")
@@ -387,8 +471,8 @@ func (a *App) settingsView() ui.View {
 			row(tr("Язык интерфейса"), "", langChips),
 			row(tr("Горизонтальная прокрутка"), tr("Колесо над полкой листает её вбок — или полки двигаются перетаскиванием, а колесо крутит страницу."), dragChips),
 			row(tr("Направление перетаскивания"), tr("Естественное — лента следует за рукой; обратное — как полоса прокрутки."), dirChips),
-			row(tr("Фон"), tr("Полупрозрачные капли цвета акцента дрейфуют и сливаются за содержимым окна."), bgChips),
-			accent,
+			row(tr("Фон"), tr("Живая анимация за содержимым окна: дрейфующие капли, клеточная жизнь, вихрь портала, плазма или сфера."), bgChips),
+			row(tr("Акцент"), tr("Цвет плиток, прогресса и маркеров."), accent),
 		),
 		card(tr("Глобальные клавиши"),
 			row(tr("Пауза / играть"), "", a.hotkeyRow("play-pause", s.Hotkeys)),
@@ -407,18 +491,18 @@ func (a *App) settingsView() ui.View {
 		card(tr("Кэш"),
 			row(tr("Скачанные треки"), tr("Сейчас ")+humanSize(a.cache.Size())+tr(". Самые давно не звучавшие удаляются, когда место кончается."),
 				button(tr("Очистить"), false, a.clearCache)),
-			row(tr("Лимит"), "", ui.HBox(cacheChips...).Spacing(8)),
+			row(tr("Лимит"), "", ui.HBox(cacheChips...).Spacing(8).CrossAlign(layout.CrossCenter)),
 		),
 	}
 	if auth.Step == AuthDone {
-		rows = append(rows, card("Telegram",
+		rows = append(rows, card(tr("Telegram"),
 			a.accountRow(),
 			row(tr("Трансляция в профиль"), tr("Что играет, попадает во вкладку «музыка» профиля Telegram."),
 				a.chip(tr("Включено"), s.Listening, func() { a.setListening(!s.Listening) })),
 			row(tr("Ключ приложения"), tr("Сменить его можно на экране входа."), button(tr("Сменить ключ"), false, a.resetAPI)),
 		))
 	} else {
-		rows = append(rows, card("Telegram",
+		rows = append(rows, card(tr("Telegram"),
 			row(tr("Аккаунт"), tr("Вход не выполнен: чтобы слушать свою музыку, войдите в Telegram."),
 				button(tr("Войти"), true, func() { a.openTab(TabLogin) })),
 		))
@@ -450,9 +534,26 @@ func (a *App) setShelfDrag(v bool) {
 	a.settings.Update(func(s *settings.Settings) { s.ShelfDrag = v })
 }
 
-// setMetaBalls включает фон-«метаболлы»: капли за содержимым окна.
-func (a *App) setMetaBalls(v bool) {
-	a.settings.Update(func(s *settings.Settings) { s.MetaBalls = v })
+// setBackground выбирает стиль живого фона; "" — ровный фон.
+func (a *App) setBackground(v string) {
+	a.settings.Update(func(s *settings.Settings) { s.Background = v })
+}
+
+// bgLabel — название стиля фона для чипа настройки.
+func bgLabel(style string) string {
+	switch style {
+	case bgMeta:
+		return "Метаболлы"
+	case bgLife:
+		return "Жизнь"
+	case bgPortal:
+		return "Портал"
+	case bgPlasma:
+		return "Плазма"
+	case bgSphere:
+		return "Сфера"
+	}
+	return "Статичный"
 }
 
 // setShelfDragInvert меняет направление перетаскивания полок.

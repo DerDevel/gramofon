@@ -12,23 +12,23 @@ import (
 	"github.com/golang-gui/goui/ui"
 )
 
-// Фон-«метаболлы» за содержимым окна: полупрозрачные капли цвета акцента
-// медленно дрейфуют и при сближении сливаются через «шейку». Поле считается
-// по низкому разрешению, а на экран растягивается билинейно — отсюда
-// «полуразмытость»: края капель мягкие без настоящей фильтрации.
+// Живой фон за содержимым окна: выбранная в настройках анимация (метаболлы,
+// жизнь, портал, плазма, сфера) рисуется в буфер низкого разрешения и
+// растягивается билинейно — отсюда «полуразмытость» без настоящих фильтров.
 //
 // Рисование идёт поверх ровного фона окна и под оболочкой; карточки, панель
 // плеера и поля остаются непрозрачными, поэтому эффект виден в «бумаге»
-// страницы и колонки и не мешает чтению.
+// страницы и колонки и не мешает чтению. Стеклянные панели сэмплируют тот же
+// буфер (App.metaBuf) — блюр под стеклом совпадает с фоном пиксель в пиксель.
 
 const (
-	// metaballsFrame — шаг анимации: 15 кадров в секунду. Капли ползут
-	// медленно, и глазу большего не нужно; каждый сэкономленный кадр —
-	// проценты процессора на слабых машинах.
-	metaballsFrame = 47 * time.Millisecond
-	metaballsCount = 6 // капель, как в референсе shadcn
-	// metaballsScale — во сколько раз поле грубее экрана: 248×140 пикселей
-	// поля на окно 1240×700. Мельче — ступеньки края не видны, дороже — CPU.
+	// backgroundFrame — шаг анимации: 30 кадров в секунду. Медленно ползущие
+	// стили на 21 кадре дёргались шагом в полградуса; 30 — плавность без
+	// заметной цены. Поколение жизни реже (lifeFrame).
+	backgroundFrame = 33 * time.Millisecond
+	metaballsCount  = 6 // капель, как в референсе shadcn
+	// metaballsScale — во сколько раз поле грубее экрана: 248×164 пикселей
+	// поля на окно 1240×820. Мельче — ступеньки края не видны, дороже — CPU.
 	metaballsScale = 5
 	// metaballsEdge — где поле рождает каплю и где она уже плотная: между —
 	// широкий мягкий край (около семи пикселей поля), он же прячет ступеньки
@@ -37,48 +37,51 @@ const (
 	metaballsEdge1 = 1.4
 )
 
-// metaballsView объявляет фон. Виджет стоит в дереве всегда: условные дети
+// backgroundView объявляет фон. Виджет стоит в дереве всегда: условные дети
 // ломают согласование; при выключенной настройке таймер не идёт и рисовка
 // пустая.
-type metaballsView struct {
-	ui.ViewBase[metaballsView]
+type backgroundView struct {
+	ui.ViewBase[backgroundView]
 	app *App
 	t   Theme
 }
 
-func (a *App) metaballs(t Theme) *metaballsView {
-	v := &metaballsView{app: a, t: t}
+func (a *App) background(t Theme) *backgroundView {
+	v := &backgroundView{app: a, t: t}
 	v.Self = v
 	return v
 }
 
-// metaballsWidget — рисованная поверхность с живой текстурой: поле
-// перерисовывается в буфер низкого разрешения и заливается в текстуру кадра
-// (Update до DrawImage — контракт graphics.Image).
-type metaballsWidget struct {
+// backgroundWidget — рисованная поверхность с живой текстурой: кадр стиля
+// рисуется в буфер низкого разрешения и заливается в текстуру (Update до
+// DrawImage — контракт graphics.Image).
+type backgroundWidget struct {
 	gui.WidgetBase
 	app   *App
 	t     Theme
+	style string           // текущий стиль; bgFlat — ровный фон, рисовки нет
+	st    *backgroundState // состояние стиля (жизнь, портал); nil — не нужен
 	tex   graphics.Image
 	buf   *image.NRGBA
 	stop  func() // таймер анимации; nil — анимация стоит
-	on    bool   // включена ли настройка
+	on    bool   // включён ли живой фон
 }
 
-func (v *metaballsView) Mount(_ ui.BuildContext) gui.Widget {
-	return &metaballsWidget{app: v.app}
+func (v *backgroundView) Mount(_ ui.BuildContext) gui.Widget {
+	return &backgroundWidget{app: v.app}
 }
 
-func (v *metaballsView) Update(_ ui.BuildContext, widget gui.Widget) {
-	w := widget.(*metaballsWidget)
+func (v *backgroundView) Update(_ ui.BuildContext, widget gui.Widget) {
+	w := widget.(*backgroundWidget)
 	w.t = v.t
-	on := v.app.settings.Get().MetaBalls
+	w.style = v.app.bgStyle()
+	on := w.style != bgFlat
 	if on && w.stop == nil && w.app.metaStart.IsZero() {
 		w.app.metaStart = time.Now() // общий отсчёт времени и для стекла панелей
 	}
 	w.on = on
 	if on && w.stop == nil {
-		w.stop = v.app.repaint(w, metaballsFrame, func() bool { return w.on })
+		w.stop = v.app.repaint(w, backgroundFrame, func() bool { return w.on })
 	}
 	if !on && w.stop != nil {
 		w.stop()
@@ -87,8 +90,8 @@ func (v *metaballsView) Update(_ ui.BuildContext, widget gui.Widget) {
 	w.RequestPaint()
 }
 
-func (v *metaballsView) Unmount(_ ui.BuildContext, widget gui.Widget) {
-	w := widget.(*metaballsWidget)
+func (v *backgroundView) Unmount(_ ui.BuildContext, widget gui.Widget) {
+	w := widget.(*backgroundWidget)
 	if w.stop != nil {
 		w.stop()
 		w.stop = nil
@@ -99,16 +102,21 @@ func (v *metaballsView) Unmount(_ ui.BuildContext, widget gui.Widget) {
 	}
 }
 
-func (w *metaballsWidget) Paint(p gui.Painter) {
+func (w *backgroundWidget) Paint(p gui.Painter) {
 	size := w.Rect().Size
 	if !w.on || size.Width <= 0 || size.Height <= 0 {
 		return
 	}
-	// Размер и общий отсчёт времени — и стеклу панелей: капли в панели
-	// рисуются на тех же позициях окна, что и здесь.
+	if w.app.metaStart.IsZero() {
+		w.app.metaStart = time.Now()
+	}
+	// Размер и общий отсчёт времени — и стеклу панелей: фон в панели рисуется
+	// на тех же позициях окна, что и здесь. Буфер публикуется до рисовки:
+	// стекло может собраться раньше первого кадра фона.
 	w.app.metaW, w.app.metaH = size.Width, size.Height
-	lowW := max(int(size.Width/metaballsScale), 1)
-	lowH := max(int(size.Height/metaballsScale), 1)
+	scale := bgScale(w.style)
+	lowW := max(int(size.Width/scale), 1)
+	lowH := max(int(size.Height/scale), 1)
 	if w.buf == nil || w.buf.Bounds().Dx() != lowW || w.buf.Bounds().Dy() != lowH {
 		// NRGBA — прямой (не премультиплицированный) альфа-канал: конвейер
 		// DrawImage трактует битмап как straight, и премноженный цвет давал
@@ -126,11 +134,49 @@ func (w *metaballsWidget) Paint(p gui.Painter) {
 			return // текстуру не дали — кадр пропускаем, попробуем в следующий
 		}
 	}
-	drawMetaballs(w.buf, w.t, time.Since(w.app.metaStart), size)
+	w.app.metaBuf, w.app.metaScale = w.buf, scale
+	st := w.bgStateFor(w.style, size)
+	elapsed := time.Since(w.app.metaStart)
+	switch w.style {
+	case bgMeta:
+		drawMetaballs(w.buf, w.t, elapsed, size)
+	case bgLife:
+		if now := time.Now(); now.Sub(st.lifeLast) >= lifeFrame {
+			st.lifeLast = now
+			st.gen++
+			lifeStep(st.life, st.lifeW, st.lifeH)
+			lifeRadiate(st.life, st.gen) // поле не вымирает в пепел
+		}
+		// Плавность: тепло клеток ведётся на КАЖДОМ кадре — новорожденные
+		// разгораются, умершие гаснут постепенно, поколения не «щёлкают».
+		for i := range st.life {
+			c := &st.life[i]
+			if c.alive {
+				c.heat += (1 - c.heat) * 0.3
+			} else if c.heat > 0.01 {
+				c.heat *= 0.93 // послесвечение тает около полусекунды
+			}
+		}
+		clear(w.buf.Pix)
+		drawLife(w.buf, w.t, st)
+	case bgPortal:
+		clear(w.buf.Pix)
+		drawPortal(w.buf, w.t, elapsed)
+	case bgPlasma:
+		drawPlasma(w.buf, w.t, elapsed)
+	case bgSphere:
+		clear(w.buf.Pix)
+		drawSphere(w.buf, w.t, elapsed)
+	}
 	if err := w.tex.Update(w.buf); err != nil {
 		return
 	}
 	p.DrawImage(geometry.Rectangle{Size: size}, w.tex)
+}
+
+// bgStyle — выбранный в настройках стиль фона: неизвестное значение — ровный.
+func (a *App) bgStyle() string {
+	return bgStyleOf(a.settings.Get().Background)
 }
 
 // metaballCenters — позиции капель: медленные лиссажу-петли, у каждой свой
@@ -138,7 +184,7 @@ func (w *metaballsWidget) Paint(p gui.Painter) {
 func metaballCenters(t time.Duration, w, h float32) [metaballsCount]geometry.Point {
 	var out [metaballsCount]geometry.Point
 	s := t.Seconds()
-	spreadX, spreadY := w/4, h/4
+	spreadX, spreadY := w/3.4, h/3.4 // капли гуляют почти по всему окну
 	cx, cy := w/2, h/2
 	for i := range out {
 		a1 := 0.9 + 0.13*float64(i)
@@ -164,7 +210,7 @@ func drawMetaballs(buf *image.NRGBA, t Theme, elapsed time.Duration, size geomet
 	// Радиусы капель — доля меньшей стороны; вес точки = r²/d².
 	radii := [metaballsCount]float32{}
 	for i := range radii {
-		radii[i] = (0.16 - 0.012*float32(i)) * min(size.Width, size.Height)
+		radii[i] = (0.18 - 0.013*float32(i)) * min(size.Width, size.Height)
 	}
 	// Палитра из акцента: сам акцент, приглушённый к фону и высветленный —
 	// на светлой теме читается пастелью, на тёмной — глубоким свечением.

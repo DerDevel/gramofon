@@ -355,14 +355,15 @@ func (a *App) iconButton(source *svg.Source, size, box float32, style, label str
 		MinSize(box, box).MaxSize(box, box).OnClick(fn)
 }
 
-// chip — пилюля-переключатель; выбранная — чёрная пилюля.
+// chip — пилюля-переключатель; выбранная — та же чёрная пилюля 6×17
+// (button-pill-dark), как у кнопок; выбор подчёркивается заливкой, не весом.
 func (a *App) chip(label string, selected bool, fn func()) ui.View {
 	textStyle, pillStyle := stChipText, stChip
 	if selected {
 		textStyle, pillStyle = stChipOnText, stChipOn
 	}
 	return plainButton().Content(ui.Label(label).Style(textStyle)).
-		Style(pillStyle).Paddings(geometry.Insets{Left: 16, Right: 16, Top: 6, Bottom: 6}).MinHeight(34).OnClick(fn)
+		Style(pillStyle).Paddings(geometry.Insets{Left: 17, Right: 17, Top: 6, Bottom: 6}).MinHeight(34).OnClick(fn)
 }
 
 // button — кнопка с текстом: основная — чёрная пилюля 6×17 вокруг 16-го
@@ -418,7 +419,7 @@ func field(icon *svg.Source, placeholder string, state *ui.State[string], submit
 	}
 	items = append(items, input)
 	return ui.HBox(items...).Spacing(12).CrossAlign(layout.CrossCenter).Style(stInput).
-		Paddings(geometry.Insets{Left: 16, Right: 12, Top: 6, Bottom: 6}).MinHeight(44)
+		Paddings(geometry.Insets{Left: 15, Right: 15, Top: 6, Bottom: 6}).MinHeight(44)
 }
 
 // eyebrow — фирменный заголовок раздела (section-eyebrow-lockup из DESIGN.md):

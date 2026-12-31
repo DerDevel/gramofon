@@ -251,9 +251,11 @@ type App struct {
 	cachedByID map[string]domain.Track // треки индекса по ID: страница «Скачанные»
 	cachedRev  int                     // редакция индекса, на которой собран cachedByID
 
-	metaStart time.Time // общий отсчёт времени капель (фон и стекло панелей)
-	metaW     float32   // размер окна, при котором нарисованы капли
+	metaStart time.Time // общий отсчёт времени живого фона (фон и стекло панелей)
+	metaW     float32   // размер окна, при котором нарисован последний кадр фона
 	metaH     float32
+	metaBuf   *image.NRGBA // последний кадр живого фона: его сэмплирует стекло панелей
+	metaScale float32      // во сколько раз буфер кадра грубее окна
 
 	media    *desktop.Media    // системный медиа-виджет (MPRIS); nil, если шины нет
 	artDir   string            // файлы обложек для виджета
@@ -628,7 +630,7 @@ func (a *App) build(app ui.App) ui.RootView {
 		Content(ui.VBox(ui.Build(a.root)).ID(shellID).CrossAlign(layout.CrossStretch))
 	a.guardDirty = true
 	swatches := append([]string{s.Accent}, settings.Presets...)
-	return ui.Root().StyleSheet(style.Sheet(styleRules(theme, fontFamily(app.Settings().FontFamily()), swatches, s.MetaBalls)...)).Windows(window)
+	return ui.Root().StyleSheet(style.Sheet(styleRules(theme, fontFamily(app.Settings().FontFamily()), swatches, s.Background != "")...)).Windows(window)
 }
 
 // isDark решает, тёмная ли сейчас тема. При «системной» сначала смотрим на
@@ -786,7 +788,7 @@ func (a *App) applySettings(s settings.Settings) {
 	if a.loud != nil { // в тестах App собирают без громкости
 		a.loud.SetEnabled(s.Normalize)
 	}
-	if s.Theme != a.lastSettings.Theme || s.Accent != a.lastSettings.Accent || s.Lang != a.lastSettings.Lang || s.MetaBalls != a.lastSettings.MetaBalls {
+	if s.Theme != a.lastSettings.Theme || s.Accent != a.lastSettings.Accent || s.Lang != a.lastSettings.Lang || s.Background != a.lastSettings.Background {
 		a.app.RequestUpdate()
 	}
 }
