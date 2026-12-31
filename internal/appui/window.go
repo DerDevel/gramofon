@@ -153,16 +153,15 @@ func (a *App) cycleTheme() {
 func (a *App) rail(t Theme) ui.View {
 	screen := a.screen.Get()
 	item := func(icon *svg.Source, label string, active bool, fn func()) ui.View {
-		ink, textStyle := stIcon, stRailText
-		if active {
-			ink, textStyle = stRailIconOn, stRailTextActive
+		return a.railRow(ui.Icon(icon).Size(iconSize).Style(railInk(active)), label, active, fn)
+	}
+	// thumbItem — пункт с обложкой вместо значка: у плейлиста с треками
+	// своя картинка, как в лучших плеерах; пустой держит значок.
+	thumbItem := func(thumb *domain.Track, label string, active bool, fn func()) ui.View {
+		if thumb == nil {
+			return item(a.icons.note, label, active, fn)
 		}
-		// Название — бегущая строка: длинное не переносится на вторую строку,
-		// а уезжает влево, пока курсор над пунктом.
-		text := a.marquee(line(label, textStyle)).ofRow().MainWeight(1)
-		return rowButton().Content(ui.HBox(ui.Icon(icon).Size(iconSize).Style(ink), text).
-			Spacing(12).CrossAlign(layout.CrossCenter)).Style(stRailItem).OnHover(text.setHover).
-			FocusOnPointer(false).Paddings(geometry.Insets{Left: 12, Right: 12, Top: 8, Bottom: 8}).OnClick(fn)
+		return a.railRow(a.cover(*thumb, 24), label, active, fn)
 	}
 	on := func(pg Page) bool {
 		return screen.Tab == TabLibrary && screen.Page.Kind == pg.Kind && screen.Page.ID == pg.ID &&
@@ -185,7 +184,11 @@ func (a *App) rail(t Theme) ui.View {
 		rows = append(rows, padded(ui.Label(tr("Пока нет плейлистов")).Style(stMenuHint), geometry.Insets{Left: 12}))
 	}
 	for _, p := range playlists {
-		rows = append(rows, item(a.icons.note, p.Name, on(Page{Kind: PagePlaylist, ID: p.ID}),
+		var first *domain.Track
+		if tracks := a.lib.Tracks(p.TrackIDs); len(tracks) > 0 {
+			first = &tracks[0]
+		}
+		rows = append(rows, thumbItem(first, p.Name, on(Page{Kind: PagePlaylist, ID: p.ID}),
 			func() { a.openPage(Page{Kind: PagePlaylist, ID: p.ID}) }))
 	}
 	rows = append(rows, heading(tr("КАНАЛЫ"), tr("Добавить канал"), a.pickSources))
@@ -199,6 +202,37 @@ func (a *App) rail(t Theme) ui.View {
 		a.accountItem(),
 	).Spacing(8).CrossAlign(layout.CrossStretch).
 		Paddings(geometry.Insets{Left: 12, Right: 12, Top: 8, Bottom: 8}).MinWidth(240).MaxWidth(240)
+}
+
+// railRow — строка колонки: ведущий элемент (значок или обложка 24), название
+// бегущей строкой; открытый раздел — заливка, акцентный значок и чернильный
+// текст. Название — бегущая строка: длинное не переносится на вторую строку,
+// а уезжает влево, пока курсор над пунктом.
+func (a *App) railRow(lead ui.View, label string, active bool, fn func()) ui.View {
+	text := a.marquee(line(label, railText(active))).ofRow().MainWeight(1)
+	style := stRailItem
+	if active {
+		style = stRailItemOn
+	}
+	return rowButton().Content(ui.HBox(lead, text).
+		Spacing(12).CrossAlign(layout.CrossCenter)).Style(style).OnHover(text.setHover).
+		FocusOnPointer(false).Paddings(geometry.Insets{Left: 12, Right: 12, Top: 8, Bottom: 8}).OnClick(fn)
+}
+
+// railInk — стиль ведущего значка: у открытого раздела акцентный маркер.
+func railInk(active bool) string {
+	if active {
+		return stRailIconOn
+	}
+	return stIcon
+}
+
+// railText — стиль названия: открытый раздел читается чернильным жирным.
+func railText(active bool) string {
+	if active {
+		return stRailTextActive
+	}
+	return stRailText
 }
 
 // accountItem — аватар и имя внизу колонки, а без входа — кнопка входа.
@@ -307,12 +341,28 @@ func (a *App) playerBar(t Theme) ui.View {
 		start = func() { a.playRecentFallback() }
 		startEnabled = true
 	}
+	// Транспорт-хаб — сердце панели: соседние режимы (перемешивание, повтор)
+	// стоят рядом с кнопками перехода, как в лучших плеерах, и читаются
+	// одним взглядом. Включённое состояние — акцентный маркер.
+	repeatIcon, repeatInk := a.icons.repeat, stIcon
+	if s.Repeat == player.RepeatOne {
+		repeatIcon = a.icons.repeatOne
+	}
+	if s.Repeat != player.RepeatOff {
+		repeatInk = stIconOn
+	}
+	shuffleInk := stIcon
+	if s.Shuffle {
+		shuffleInk = stIconOn
+	}
 	controls := ui.HBox(
+		a.iconButton(a.icons.shuffle, iconSize, 40, shuffleInk, tr("Перемешать"), func() { a.setShuffle(!s.Shuffle) }),
 		a.iconButton(a.icons.previous, iconSize, 44, stIcon, tr("Предыдущий трек"), a.player.Prev).Enabled(enabled),
 		plainButton().Content(ui.Icon(playIcon).Size(iconSize).Style(stPillIcon)).Style(stPlay).Tooltip(playLabel).Padding(0).
 			MinSize(50, 50).MaxSize(50, 50).OnClick(start).Enabled(startEnabled),
 		a.iconButton(a.icons.next, iconSize, 44, stIcon, tr("Следующий трек"), a.player.Next).Enabled(enabled),
-	).Spacing(24).MainAlign(layout.MainCenter).CrossAlign(layout.CrossCenter)
+		a.iconButton(repeatIcon, iconSize, 40, repeatInk, tr("Повтор"), a.cycleRepeat),
+	).Spacing(16).MainAlign(layout.MainCenter).CrossAlign(layout.CrossCenter)
 
 	// Пока трек грузится, полоса показывает прогресс загрузки и не реагирует.
 	// Пока играет — идёт плавно: перерисовывается каждый кадр и сама доводит
@@ -334,30 +384,23 @@ func (a *App) playerBar(t Theme) ui.View {
 		ui.Label(formatDuration(s.Duration)).Style(stCaption).MinWidth(42),
 	).Spacing(12).CrossAlign(layout.CrossCenter)
 
-	repeatIcon, repeatInk := a.icons.repeat, stIcon
-	if s.Repeat == player.RepeatOne {
-		repeatIcon = a.icons.repeatOne
-	}
-	if s.Repeat != player.RepeatOff {
-		repeatInk = stIconAccent
-	}
-	shuffleInk := stIcon
-	if s.Shuffle {
-		shuffleInk = stIconAccent
-	}
+	// Центр — хаб во всю ширину между боковыми зонами, полоса позиции не
+	// растягивается бесконечно: на широком окне упирается в предел, как у
+	// лучших плееров, а не превращается в натянутую струну.
+	hub := ui.VBox(controls, seek).Spacing(2).CrossAlign(layout.CrossStretch).MaxWidth(760)
 	right := ui.HBox(
 		a.iconButton(a.icons.queue, iconSize, 40, stIcon, tr("Очередь воспроизведения"), a.openQueue),
-		a.iconButton(a.icons.shuffle, iconSize, 40, shuffleInk, tr("Перемешать"), func() { a.setShuffle(!s.Shuffle) }),
-		a.iconButton(repeatIcon, iconSize, 40, repeatInk, tr("Повтор"), a.cycleRepeat),
 		ui.Icon(a.icons.volume).Size(iconSize).Style(stIcon),
 		a.slider(func() float64 { return s.Volume }, a.setVolume, t, nil).MinWidth(110).MaxWidth(110).MinHeight(22),
-	).Spacing(8).CrossAlign(layout.CrossCenter)
+	).Spacing(8).CrossAlign(layout.CrossCenter).MainAlign(layout.MainEnd).
+		MinWidth(300).MaxWidth(300)
 
 	// Лента на всю ширину окна и постоянной высоты: её размер задаёт только
 	// содержимое (управление 50 + полоса 22 + поля 12), поэтому на всех
 	// экранах она одна и та же. Никакого веса внутри оболочки — иначе панель
-	// делила бы окно со страницей пополам.
-	return ui.HBox(left, ui.VBox(controls, seek).Spacing(2).CrossAlign(layout.CrossStretch).MainWeight(1), right).
+	// делила бы окно со страницей пополам. Боковые зоны одинаковой ширины —
+	// хуб стоит ровно по центру окна.
+	return ui.HBox(left, ui.HBox(hub).MainWeight(1).MainAlign(layout.MainCenter), right).
 		Spacing(16).CrossAlign(layout.CrossCenter).Paddings(geometry.Insets{Left: 16, Right: 16, Top: 12, Bottom: 12}).
 		Style(stPlayer)
 }

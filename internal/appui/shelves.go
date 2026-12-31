@@ -116,18 +116,106 @@ func (a *App) trackCardsPlay(tracks []domain.Track, limit int, play func(i int))
 	return cards
 }
 
+// revealView — пилюля «играть» на обложке карточки: живёт в дереве постоянно
+// (условные дети ломают согласование), а наведение переключает видимость
+// ребёнка на уровне виджета — без пересборки. У пилюли размер задан жёстко,
+// поэтому скрытая она не схлопывается и угол обложки не прыгает.
+type revealView struct {
+	ui.ViewBase[revealView]
+	app   *App
+	child ui.View
+	st    *revealState
+}
+
+type revealState struct {
+	box   *revealWidget
+	hover bool
+}
+
+// reveal объявляет проявляющийся по наведению элемент.
+func reveal(app *App, child ui.View) *revealView {
+	v := &revealView{app: app, child: child}
+	v.Self = v
+	return v
+}
+
+// setHover зовёт ряд-кнопка: курсор пришёл на карточку или ушёл с неё.
+func (v *revealView) setHover(on bool) {
+	if v.st == nil || v.st.hover == on {
+		return
+	}
+	v.st.hover = on
+	if kids := v.st.box.Children(); len(kids) > 0 {
+		kids[0].SetVisible(on)
+		kids[0].RequestPaint()
+	}
+}
+
+type revealWidget struct {
+	gui.WidgetBase
+}
+
+func (w *revealWidget) SetChild(child gui.Widget) {
+	for _, old := range w.Children() {
+		if old != child {
+			w.RemoveChild(old)
+		}
+	}
+	if child != nil && child.Parent() != w {
+		w.WidgetBase.AddChild(w, child)
+	}
+}
+
+func (v *revealView) Mount(ctx ui.BuildContext) gui.Widget {
+	w := &revealWidget{}
+	w.SetLayoutManager(layout.NewFillLayout())
+	ctx.SetState(w)
+	v.st = &revealState{box: w}
+	return w
+}
+
+func (v *revealView) Update(ctx ui.BuildContext, _ gui.Widget) {
+	w := ctx.State().(*revealWidget)
+	if v.st == nil || v.st.box != w {
+		v.st = &revealState{box: w}
+	}
+	ctx.UpdateChild(w, v.child)
+}
+
+func (v *revealView) Unmount(ui.BuildContext, gui.Widget) {
+	v.st = nil
+}
+
 // trackCard — карточка трека на полке: обложка, название и исполнитель
 // бегущими строками (наведение на карточку листает длинное), клик играет
-// полку с этого места, правый щелчок открывает меню трека.
+// полку с этого места, правый щелчок открывает меню трека. При наведении на
+// обложке проявляется чёрная пилюля «играть» — как в лучших плеерах: карточка
+// сама говорит, что клик запускает музыку.
 func (a *App) trackCard(t domain.Track, play func()) ui.View {
 	const text = shelfSide - 2*cardPad
 	text_ := a.marquee(line(t.DisplayTitle(), stCardTitle), line(t.DisplayArtist(), stCardText)).ofRow()
 	lines := ui.VBox(text_, ui.VBox().MainWeight(1)).
 		CrossAlign(layout.CrossStretch).MinHeight(cardText).MaxHeight(cardText)
-	card := plainButton().Content(ui.VBox(a.cover(t, coverSide), lines).Spacing(8).CrossAlign(layout.CrossStretch)).
+	// Пилюля скрыта в объявлении (Visible(false) переприменяется при каждой
+	// пересборке — курсор над карточкой во время пересборки просто проявит её
+	// следующим наведением); жёсткий размер держит угол обложки на месте.
+	// Наведение переключает видимость уже на уровне виджета (setHover).
+	pill := reveal(a, ui.HBox(ui.Icon(a.icons.play).Size(iconSize).Style(stPillIcon)).
+		Style(stPlay).MainAlign(layout.MainCenter).CrossAlign(layout.CrossCenter).
+		MinSize(36, 36).MaxSize(36, 36).Visible(false))
+	art := ui.Overlay(a.cover(t, coverSide),
+		ui.OverlayItem(pill).OnPosition(func(available, size geometry.Size, pos *geometry.Point) {
+			pos.X = available.Width - size.Width - 8
+			pos.Y = available.Height - size.Height - 8
+		}))
+	card := plainButton().Content(ui.VBox(art, lines).Spacing(8).CrossAlign(layout.CrossStretch)).
 		Style(stShelfCard).MinWidth(shelfSide).MaxWidth(shelfSide).OnClick(play)
-	// Наведение на карточку целиком (значок, обложка, поля) листает строки.
-	return rowMenu(card, func() { a.openTrackMenu(t) }, text_.setHover)
+	// Наведение на карточку целиком (значок, обложка, поля) листает строки
+	// и проявляет пилюлю.
+	return rowMenu(card, func() { a.openTrackMenu(t) }, func(on bool) {
+		text_.setHover(on)
+		pill.setHover(on)
+	})
 }
 
 // coverCard — карточка с обложкой: сверху обложка, под ней название и

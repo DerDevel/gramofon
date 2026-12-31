@@ -137,7 +137,8 @@ const (
 	stOnAccent = "tp-on-accent" // текст на чёрной пилюле
 	stError    = "tp-error"
 
-	stCard = "tp-card"
+	stCard   = "tp-card"
+	stBanner = "tp-banner" // компактная плашка-сообщение: заливка soft без рамки
 
 	stShelfCard = "tp-shelf-card" // карточка трека на полке
 	stCardTitle = "tp-card-title"
@@ -176,6 +177,7 @@ const (
 	stHeader     = "tp-header"
 	stIcon       = "tp-icon"
 	stIconAccent = "tp-icon-accent"
+	stIconOn     = "tp-icon-on" // значок во включённом состоянии: перемешивание, повтор
 	stIconLiked  = "tp-icon-liked"
 	stIconLive   = "tp-icon-live" // красный «прямо сейчас»
 
@@ -188,6 +190,7 @@ const (
 	stDialog     = "tp-dialog" // модальная панель — единственная с тенью
 
 	stRailItem       = "tp-rail-item"
+	stRailItemOn     = "tp-rail-item-on" // активный пункт колонки: мягкая заливка
 	stRailText       = "tp-rail-text"
 	stRailTextActive = "tp-rail-text-active"
 	stRailIconOn     = "tp-rail-icon-on" // значок активного пункта колонки
@@ -222,8 +225,9 @@ const (
 // форму.
 var radii = map[string]float32{
 	stIconButton: 20, stChip: 18, stChipOn: 18, stTab: 10, stInput: 22,
-	stButton: 18, stPlay: 25, stGhost: 18, stDanger: 18, stCard: 10, stRow: 6, stRailItem: 6, stPlayer: 0,
-	stShelfCard: 10, stSelectCard: 10, stPageTile: 10, stCircle: 64, stErrorBox: 4, stQR: 10, stStep: 10, stAvatar: 64,
+	stButton: 18, stPlay: 25, stGhost: 18, stDanger: 18, stCard: 10, stRow: 6, stRailItem: 6, stRailItemOn: 6, stPlayer: 0,
+		stShelfCard: 10, stSelectCard: 10, stPageTile: 10, stCircle: 64, stErrorBox: 4, stQR: 10, stStep: 10, stAvatar: 64,
+		stBanner: 10,
 	stMenuItem: 4, stLiveDot: 4, stAccentBar: 2,
 }
 
@@ -300,6 +304,10 @@ func styleRules(t Theme, family string, swatches []string, glass bool) []style.R
 		text("list-row-title", t.Text, 16, 700),
 		text("list-row-subtitle", t.Muted, 14, 400),
 		style.Name("scroll-view").Part("trough").BackgroundColor(color.Transparent),
+		// Ползунок прокрутки — тихая деталь: волосок у края, чуть темнее под
+		// курсором. Крупная «линейка» разбивала бы плоский лист.
+		style.Name("scroll-view").Part("thumb").BackgroundColor(t.Line).Radius(2),
+		style.Name("scroll-view").Part("thumb").State(style.Hovered).BackgroundColor(t.Muted).Radius(2),
 
 		// Иерархия DESIGN.md: 700 — заголовки, 300 — разреженные заглавные
 		// бровки, 400 — тело, 900 — только мелкие срочные метки.
@@ -342,6 +350,8 @@ func styleRules(t Theme, family string, swatches []string, glass bool) []style.R
 
 		// Плоский лист: карточка отделяется от бумаги только hairline-рамкой.
 		style.Name(stCard).BackgroundColor(t.Panel).BorderColor(t.Line).BorderWidth(1).Radius(radii[stCard]),
+		// Плашка-сообщение — newsletter-card из DESIGN.md: заливка soft, без рамки.
+		style.Name(stBanner).BackgroundColor(t.Soft).BorderWidth(0).Radius(radii[stBanner]),
 		style.Name(stDialog).BackgroundColor(t.Panel).BorderColor(color.Transparent).BorderWidth(0).Radius(radii[stCard]).Shadow(dialog),
 		style.Name(stRow).BackgroundColor(color.Transparent).BorderWidth(0).Radius(radii[stRow]),
 		style.Name(stRow).State(style.Hovered).BackgroundColor(hoverFill).BorderWidth(0),
@@ -395,6 +405,11 @@ func styleRules(t Theme, family string, swatches []string, glass bool) []style.R
 		style.Name(stRailItem).BackgroundColor(color.Transparent).BorderWidth(0).Radius(radii[stRailItem]),
 		style.Name(stRailItem).State(style.Hovered).BackgroundColor(t.Hover).BorderWidth(0),
 		style.Name(stRailItem).State(style.Pressed).BackgroundColor(t.Press).BorderWidth(0),
+		// Открытый раздел колонки — мягкая заливка поверхности: список читается
+		// как меню, где выбранная строка «нажата».
+		style.Name(stRailItemOn).BackgroundColor(t.Panel2).BorderWidth(0).Radius(radii[stRailItemOn]),
+		style.Name(stRailItemOn).State(style.Hovered).BackgroundColor(t.Hover).BorderWidth(0),
+		style.Name(stRailItemOn).State(style.Pressed).BackgroundColor(t.Press).BorderWidth(0),
 		style.Name(stMenuItem).BackgroundColor(color.Transparent).BorderWidth(0).Radius(radii[stMenuItem]),
 		style.Name(stMenuItem).State(style.Hovered).BackgroundColor(t.Hover).BorderWidth(0),
 		style.Name(stMenuItem).State(style.Pressed).BackgroundColor(t.Press).BorderWidth(0),
@@ -422,6 +437,8 @@ func styleRules(t Theme, family string, swatches []string, glass bool) []style.R
 		text(stDangerText, t.Charcoal, 14, 900),
 		style.Name(stIcon).ForegroundColor(t.Muted),
 		style.Name(stIconAccent).ForegroundColor(t.Text),
+		// Включённое состояние — маркер акцента: как сердечко «Любимого».
+		style.Name(stIconOn).ForegroundColor(t.Accent),
 		style.Name(stIconLive).ForegroundColor(t.Live),
 		style.Name(stPillIcon).ForegroundColor(t.OnAccent),
 		style.Name(stRailIconOn).ForegroundColor(t.Accent), // активный пункт колонки — оранжевый маркер
@@ -446,6 +463,7 @@ func styleRules(t Theme, family string, swatches []string, glass bool) []style.R
 			style.Name(stDialog).BackgroundColor(withAlpha(t.Panel, 214)).BorderColor(withAlpha(mix(t.Line, t.Accent, 0.3), 175)).BorderWidth(1).Radius(radii[stCard]).Shadow(dialog),
 			style.Name(stInput).BackgroundColor(withAlpha(t.Panel2, 182)).BorderColor(withAlpha(mix(t.Muted, t.Accent, 0.35), 160)).BorderWidth(1).Radius(radii[stInput]),
 			style.Name(stErrorBox).BackgroundColor(withAlpha(t.Soft, 200)).BorderWidth(0).Radius(radii[stErrorBox]),
+			style.Name(stBanner).BackgroundColor(withAlpha(t.Soft, 200)).BorderWidth(0).Radius(radii[stBanner]),
 		)
 	}
 	return rules

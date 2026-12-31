@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/golang-gui/goui/core/geometry"
 	"github.com/golang-gui/goui/gui"
@@ -46,17 +47,23 @@ func (a *App) homeView() ui.View {
 	auth := a.auth.Get()
 	data := a.homeData.Get()
 
-	greeting := tr("Привет!")
-	if name := strings.Fields(auth.Name); auth.Step == AuthDone && len(name) > 0 && !strings.HasPrefix(name[0], "@") {
-		greeting = tr("Привет, ") + name[0] + "!" // у аккаунта без имени — только @имя, к нему не обращаются
+	// Приветствие по времени суток, как в лучших плеерах; у аккаунта без
+	// имени — только @имя, к нему не обращаются.
+	name := ""
+	if fields := strings.Fields(auth.Name); auth.Step == AuthDone && len(fields) > 0 && !strings.HasPrefix(fields[0], "@") {
+		name = fields[0]
 	}
-	rows := []ui.View{ui.Label(greeting).Style(stGreeting)}
+	rows := []ui.View{ui.Label(dayGreeting(name)).Style(stGreeting)}
 	if auth.Step != AuthDone {
+		// Компактная плашка вместо широкой карточки: сообщение и вход —
+		// одна строка, главную не забивает серый прямоугольник.
 		rows = append(rows, ui.HBox(
+			ui.Icon(a.icons.sparkle).Size(iconSize).Style(stIcon),
 			// MainWeight отдаёт надписи оставшуюся ширину — иначе она не переносится.
-			ui.Label(tr("Без входа в Telegram доступна только демо-музыка")).Style(stMuted).WrapMode(gui.WrapWordChar).MainWeight(1),
+			ui.Label(tr("Без входа в Telegram доступна только демо-музыка")).Style(stSmall).WrapMode(gui.WrapWordChar).MainWeight(1),
 			button(tr("Войти"), true, func() { a.openTab(TabLogin) }),
-		).Spacing(16).CrossAlign(layout.CrossCenter).Style(stCard).Paddings(in(20)))
+		).Spacing(16).CrossAlign(layout.CrossCenter).Style(stBanner).
+			Paddings(geometry.Insets{Left: 20, Right: 12, Top: 10, Bottom: 10}))
 	}
 
 	x := a.atIndex()
@@ -119,6 +126,26 @@ func (a *App) homeView() ui.View {
 		rows = append(rows, a.shelf(tr("Каналы"), cards, cardHeight))
 	}
 	return page(rows...)
+}
+
+// dayGreeting — приветствие по времени суток: «Доброе утро!» или
+// «Доброе утро, Имя!». Без имени — без обращения.
+func dayGreeting(name string) string {
+	var part string
+	switch h := time.Now().Hour(); {
+	case h >= 5 && h < 12:
+		part = tr("Доброе утро")
+	case h >= 12 && h < 17:
+		part = tr("Добрый день")
+	case h >= 17 && h < 23:
+		part = tr("Добрый вечер")
+	default:
+		part = tr("Доброй ночи")
+	}
+	if name == "" {
+		return part + "!"
+	}
+	return part + ", " + name + "!"
 }
 
 // searchView — строка поиска и результаты. Пока пользователь набирает, запрос

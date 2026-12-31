@@ -156,8 +156,10 @@ var en = map[string]string{
 	"Каталог каналов загрузился не полностью — при следующем запуске попробуем снова": "The channel catalog loaded only partly — we'll try again on the next launch",
 
 	// Главная.
-	"Привет!":  "Hi!",
-	"Привет, ": "Hi, ",
+	"Доброе утро":  "Good morning",
+	"Добрый день":  "Good afternoon",
+	"Добрый вечер": "Good evening",
+	"Доброй ночи":  "Good night",
 	"Без входа в Telegram доступна только демо-музыка": "Without signing in to Telegram only demo music is available",
 	"Собираем музыку": "Collecting your music",
 	"Граммофон приносит музыку из «Избранного» и публичных каналов — обычно это занимает около минуты. Подборки появятся сами.": "Gramofon brings music from your «Favorites» and public channels — it usually takes about a minute. The shelves appear on their own.",
