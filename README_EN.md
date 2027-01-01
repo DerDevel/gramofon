@@ -70,6 +70,11 @@ tar xzf gramofon-*-linux-amd64.tar.gz
 ./gramofon
 ```
 
+For macOS there are `darwin` archives (amd64 — Intel, arm64 — Apple Silicon)
+containing a `Граммофон.app` bundle. The app is unsigned: on the first launch
+right-click it and choose «Open», or allow it in System Settings → Privacy &
+Security. Global hotkeys and the system media widget are unavailable on macOS.
+
 On first launch the app registers itself in the applications menu — icon
 and launcher. Afterwards you can start it from the dock like any other app.
 
