@@ -118,22 +118,21 @@ func (a *App) trackCardsPlay(tracks []domain.Track, limit int, play func(i int))
 
 // revealView — пилюля «играть» на обложке карточки: живёт в дереве постоянно
 // (условные дети ломают согласование), а наведение переключает видимость
-// ребёнка на уровне виджета — без пересборки. У пилюли размер задан жёстко,
-// поэтому скрытая она не схлопывается и угол обложки не прыгает.
+// ребёнка на уровне виджета — без пересборки. Состояние курсора хранится В
+// виджете и объявление восстанавливается из него: пересборка страницы под
+// курсором (приехавшая обложка, новый трек в «Недавних») переприменяет
+// модификаторы объявления и без этого гасила бы пилюлю, хотя курсор на месте.
+// У пилюли размер задан жёстко, поэтому скрытая она не схлопывается и угол
+// обложки не прыгает.
 type revealView struct {
 	ui.ViewBase[revealView]
 	app   *App
-	child ui.View
-	st    *revealState
-}
-
-type revealState struct {
+	child *ui.BoxView // пилюля: свой тип — объявлению нужна Visible(hover)
 	box   *revealWidget
-	hover bool
 }
 
 // reveal объявляет проявляющийся по наведению элемент.
-func reveal(app *App, child ui.View) *revealView {
+func reveal(app *App, child *ui.BoxView) *revealView {
 	v := &revealView{app: app, child: child}
 	v.Self = v
 	return v
@@ -141,11 +140,11 @@ func reveal(app *App, child ui.View) *revealView {
 
 // setHover зовёт ряд-кнопка: курсор пришёл на карточку или ушёл с неё.
 func (v *revealView) setHover(on bool) {
-	if v.st == nil || v.st.hover == on {
+	if v.box == nil || v.box.hover == on {
 		return
 	}
-	v.st.hover = on
-	if kids := v.st.box.Children(); len(kids) > 0 {
+	v.box.hover = on
+	if kids := v.box.Children(); len(kids) > 0 {
 		kids[0].SetVisible(on)
 		kids[0].RequestPaint()
 	}
@@ -153,6 +152,7 @@ func (v *revealView) setHover(on bool) {
 
 type revealWidget struct {
 	gui.WidgetBase
+	hover bool // курсор на карточке; переживает пересборки
 }
 
 func (w *revealWidget) SetChild(child gui.Widget) {
@@ -170,20 +170,20 @@ func (v *revealView) Mount(ctx ui.BuildContext) gui.Widget {
 	w := &revealWidget{}
 	w.SetLayoutManager(layout.NewFillLayout())
 	ctx.SetState(w)
-	v.st = &revealState{box: w}
+	v.box = w
 	return w
 }
 
 func (v *revealView) Update(ctx ui.BuildContext, _ gui.Widget) {
 	w := ctx.State().(*revealWidget)
-	if v.st == nil || v.st.box != w {
-		v.st = &revealState{box: w}
+	if v.box != w {
+		v.box = w
 	}
-	ctx.UpdateChild(w, v.child)
+	ctx.UpdateChild(w, v.child.Visible(w.hover))
 }
 
 func (v *revealView) Unmount(ui.BuildContext, gui.Widget) {
-	v.st = nil
+	v.box = nil
 }
 
 // trackCard — карточка трека на полке: обложка, название и исполнитель

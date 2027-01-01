@@ -392,10 +392,12 @@ func (a *App) playerBar(t Theme) ui.View {
 		ui.Label(formatDuration(s.Duration)).Style(stCaption).MinWidth(42),
 	).Spacing(12).CrossAlign(layout.CrossCenter)
 
-	// Центр — хаб во всю ширину между боковыми зонами, полоса позиции не
-	// растягивается бесконечно: на широком окне упирается в предел, как у
-	// лучших плееров, а не превращается в натянутую струну.
-	hub := ui.VBox(controls, seek).Spacing(2).CrossAlign(layout.CrossStretch).MaxWidth(760)
+	// Центр — хаб с весом: он занимает ровно свою зону между боковыми.
+	// Предел ширины и обёртка с центрированием здесь нельзя: перевесивший
+	// долю блок налезает на правую зону, и её невидимый бокс съедает клики
+	// и наведение у правого края полосы, а недобравший — не растягивает
+	// полосу позиции.
+	hub := ui.VBox(controls, seek).Spacing(2).CrossAlign(layout.CrossStretch).MainWeight(1)
 	right := ui.HBox(
 		a.iconButton(a.icons.queue, iconSize, 40, stIcon, tr("Очередь воспроизведения"), a.openQueue),
 		ui.Icon(a.icons.volume).Size(iconSize).Style(stIcon),
@@ -407,8 +409,8 @@ func (a *App) playerBar(t Theme) ui.View {
 	// содержимое (управление 50 + полоса 22 + поля 12), поэтому на всех
 	// экранах она одна и та же. Никакого веса внутри оболочки — иначе панель
 	// делила бы окно со страницей пополам. Боковые зоны одинаковой ширины —
-	// хуб стоит ровно по центру окна.
-	return ui.HBox(left, ui.HBox(hub).MainWeight(1).MainAlign(layout.MainCenter), right).
+	// хаб стоит ровно по центру окна.
+	return ui.HBox(left, hub, right).
 		Spacing(16).CrossAlign(layout.CrossCenter).Paddings(geometry.Insets{Left: 16, Right: 16, Top: 12, Bottom: 12}).
 		Style(stPlayer)
 }

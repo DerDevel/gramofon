@@ -211,8 +211,17 @@ func (w *sliderWidget) Paint(p gui.Painter) {
 	if v > 0 {
 		p.FillRoundRect(geometry.Rect(x0, y, max(width*float32(v), h), h), h/2, w.fill)
 	}
+	// Доля под курсором: ручка и пузырь держатся её, пока полоса активна.
+	hover := float64(fractionAt(w.hoverX, x0, width))
 	if active {
-		p.FillEllipse(geometry.Point{X: x0 + width*float32(v), Y: size.Height / 2}, 7, 7, w.fill)
+		// Ручка следует за курсором у полосы позиции: иначе пузырь называет
+		// одно время, а подсвеченная точка стоит на playhead — перемотка
+		// «врёт по длине». Громкость (без подписи) держит ручку на значении.
+		grip := v
+		if w.label != nil && !w.dragging {
+			grip = hover
+		}
+		p.FillEllipse(geometry.Point{X: x0 + width*float32(grip), Y: size.Height / 2}, 7, 7, w.fill)
 	}
 	// Плавающий индикатор времени: чернильная пилюля над курсором. При
 	// перетаскивании показывает предпросмотр, при наведении — время под
@@ -220,7 +229,7 @@ func (w *sliderWidget) Paint(p gui.Painter) {
 	if w.label == nil || !active {
 		return
 	}
-	fraction := float64(fractionAt(w.hoverX, x0, width))
+	fraction := hover
 	if w.dragging {
 		fraction = v
 	}

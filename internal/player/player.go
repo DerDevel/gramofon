@@ -295,7 +295,12 @@ func (c *Controller) Seek(pos time.Duration) {
 	pos = min(max(pos, 0), c.status.Duration)
 	// Пока файл грузится, устройство может ждать данные — его перемотка ждала бы
 	// вместе с ним, а с ней и интерфейс.
-	if !c.fileReadyLocked() || c.output.Seek(pos) != nil {
+	if !c.fileReadyLocked() {
+		trace("seek %v: файл ещё не готов", pos)
+		return
+	}
+	if err := c.output.Seek(pos); err != nil {
+		trace("seek %v: %v", pos, err)
 		return
 	}
 	c.status.Position = pos
