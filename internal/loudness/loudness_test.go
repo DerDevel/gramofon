@@ -153,6 +153,30 @@ func TestGainScale(t *testing.T) {
 	}
 }
 
+// Неизмеренный трек играет как есть: отсутствующий множитель — не тишина,
+// а единица. Иначе ручной переход к ещё не измеренному треку (готовление не
+// успело) молчал бы до конца измерения — несколько секунд.
+func TestUnmeasuredGainIsUnity(t *testing.T) {
+	s := New(filepath.Join(t.TempDir(), "loudness.json"))
+	at := func(id string) int16 {
+		wrapped := s.Wrap(newQuietStream(1, 0.5), id)
+		buf := make([]byte, 4*26)
+		if _, err := io.ReadFull(wrapped, buf); err != nil {
+			t.Fatalf("чтение: %v", err)
+		}
+		return int16(binary.LittleEndian.Uint16(buf[25*4:]))
+	}
+	want := int16(0.5 * 32768 * math.Sin(2*math.Pi*440*25/float64(audio.SampleRate)))
+	if got := at("неизмеренный"); abs(float64(got)-float64(want)) > 8 {
+		t.Errorf("неизмеренный трек звучит выборкой %d, ожидалась ≈%d (как есть)", got, want)
+	}
+	// Измерение встало — тот же магазин умножает.
+	s.put("измеренный", 0.5)
+	if got := at("измеренный"); abs(float64(got)-float64(want)*0.5) > 8 {
+		t.Errorf("измеренный трек звучит выборкой %d, ожидалась ≈%d (×0,5)", got, int(float64(want)*0.5))
+	}
+}
+
 func abs(v float64) float64 {
 	if v < 0 {
 		return -v

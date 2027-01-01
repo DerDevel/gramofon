@@ -74,7 +74,11 @@ func (s *Store) Gain(id string) float64 {
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.gains[id]
+	g, ok := s.gains[id]
+	if !ok {
+		return 1 // трек ещё не измерен: играет как есть — измерение подставит свой множитель, когда будет готов
+	}
+	return g
 }
 
 // enabledState — включена ли нормализация сейчас.
