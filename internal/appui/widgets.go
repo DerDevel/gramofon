@@ -16,6 +16,8 @@ import (
 	"github.com/golang-gui/goui/layout"
 	"github.com/golang-gui/goui/platform/events"
 	"github.com/golang-gui/goui/platform/graphics"
+	"github.com/golang-gui/goui/platform/typography"
+	"github.com/golang-gui/goui/style"
 	"github.com/golang-gui/goui/ui"
 	wui "github.com/golang-gui/goui/widgets/ui"
 
@@ -71,6 +73,8 @@ func (v *canvasView) Update(_ ui.BuildContext, widget gui.Widget) {
 
 // sliderWidget — полоса позиции: тонкая дорожка, заполнение до текущего
 // значения и ручка на hover; клик или перетаскивание задают новое значение.
+// Над полосой позиции может жить плавающий индикатор времени (label): чернильная
+// пилюля над курсором показывает, на какое время попадёт перемотка.
 type sliderWidget struct {
 	gui.WidgetBase
 	value    func() float64
@@ -80,9 +84,16 @@ type sliderWidget struct {
 	hover    bool
 	dragging bool
 	preview  float64
+	hoverX   float32              // курсор над полосой — для индикатора времени
+	label    func(float64) string // nil — индикатора нет
 
 	playing func() bool // пока играет, полоса перерисовывается каждый кадр
 	stop    func()      // останавливает перерисовку при размонтировании
+
+	// Текстовый макет индикатора: pango-макеты дороги, поэтому живут между
+	// кадрами и пересоздаются только со сменой текста (раз в секунду хода).
+	tipText   string
+	tipLayout typography.TextLayout
 }
 
 const sliderInset = 8
@@ -99,6 +110,15 @@ func newSliderWidget() *sliderWidget {
 	}
 	motion := gui.NewMotionEventController()
 	motion.ConnectHover(func(hover bool) { w.hover = hover; w.RequestPaint() })
+	// Позиция курсора — для плавающего индикатора: пересрисовка только когда
+	// он уже виден (наведение или перетаскивание).
+	motion.ConnectMotion(func(_ gui.EventContext, info gui.MotionInfo) {
+		w.hover = true
+		if (w.hover || w.dragging) && info.Position.X != w.hoverX {
+			w.hoverX = info.Position.X
+			w.RequestPaint()
+		}
+	})
 	drag := gui.NewDragEventController()
 	drag.SetThreshold(2)
 	drag.ConnectBegin(func(_ gui.EventContext, info gui.DragInfo) {
@@ -139,6 +159,44 @@ func (w *sliderWidget) current() float64 {
 	return 0
 }
 
+// dropLayout выпускает текстовый макет индикатора — при размонтировании и
+// перед заменой; pango-макет обязан пережить свой контекст.
+func (w *sliderWidget) dropLayout() {
+	if w.tipLayout != nil {
+		w.tipLayout.Destroy()
+		w.tipLayout = nil
+		w.tipText = ""
+	}
+}
+
+// tipLayoutFor отдаёт макет для текста, пересоздавая его при смене текста.
+// Стиль — у тоста: чернильная пилюля с текстом в цвет фона окна, 14-й кегль —
+// индикатор читается тем же языком, что и короткие сообщения приложения.
+func (w *sliderWidget) tipLayoutFor(text string) typography.TextLayout {
+	if w.tipLayout != nil && w.tipText == text {
+		return w.tipLayout
+	}
+	w.dropLayout()
+	if gui.App == nil || gui.App.Typography() == nil {
+		return nil
+	}
+	s := gui.ResolveStyle(stToastText, "", style.Normal)
+	family, _ := s.FontFamily()
+	size, _ := s.FontSize()
+	foreground, _ := s.ForegroundColor()
+	weight, _ := s.FontWeight()
+	layout, err := gui.App.Typography().NewTextLayout(text, typography.TextFormat{
+		Font:      typography.FontInfo{Family: family, Size: size, Weight: typography.FontWeight(weight)},
+		WrapMode:  typography.WrapNone,
+		TextColor: foreground,
+	}, 200, 40)
+	if err != nil {
+		return nil
+	}
+	w.tipText, w.tipLayout = text, layout
+	return w.tipLayout
+}
+
 func (w *sliderWidget) Paint(p gui.Painter) {
 	size := w.Rect().Size
 	v := w.current()
@@ -156,6 +214,43 @@ func (w *sliderWidget) Paint(p gui.Painter) {
 	if active {
 		p.FillEllipse(geometry.Point{X: x0 + width*float32(v), Y: size.Height / 2}, 7, 7, w.fill)
 	}
+	// Плавающий индикатор времени: чернильная пилюля над курсором. При
+	// перетаскивании показывает предпросмотр, при наведении — время под
+	// курсором. Рисуется за пределами полосы — предки её не клипают.
+	if w.label == nil || !active {
+		return
+	}
+	fraction := float64(fractionAt(w.hoverX, x0, width))
+	if w.dragging {
+		fraction = v
+	}
+	text := w.label(fraction)
+	if text == "" {
+		return
+	}
+	layout := w.tipLayoutFor(text)
+	if layout == nil {
+		return
+	}
+	tw, th := layout.MeasureSize()
+	padX, padY := float32(10), float32(4)
+	bw, bh := tw+2*padX, th+2*padY
+	bx := x0 + width*float32(fraction) - bw/2
+	bx = min(max(bx, x0), x0+width-bw) // не вылетает за края полосы
+	by := -bh - 6
+	pill := gui.ResolveStyle(stToast, "", style.Normal)
+	if fill, ok := pill.BackgroundColor(); ok {
+		p.FillRoundRect(geometry.Rect(bx, by, bw, bh), bh/2, graphics.ColorOf(fill))
+	}
+	p.DrawTextLayout(geometry.Point{X: bx + padX, Y: by + padY}, layout)
+}
+
+// fractionAt — доля 0…1 по координате курсора внутри полосы.
+func fractionAt(x, x0, width float32) float32 {
+	if width <= 0 {
+		return 0
+	}
+	return min(max((x-x0)/width, 0), 1)
 }
 
 // sliderView объявляет полосу: value — доля 0…1, commit вызывается при отпускании.
@@ -167,13 +262,20 @@ type sliderView struct {
 	playing func() bool // nil — статика; иначе полоса живёт, пока играет
 	track   color.Color
 	fill    color.Color
+	label   func(float64) string // nil — без плавающего индикатора (громкость)
 }
 
 // slider — полоса в цветах темы: дорожка как hover, заполнение акцентом.
 // playing включает живой ход: пока она истинна, полоса перерисовывается
 // каждые sliderFrame, а value может extrapolировать время между событиями плеера.
-func (a *App) slider(value func() float64, commit func(float64), t Theme, playing func() bool) *sliderView {
+// label, если задан, включает плавающий индикатор над курсором: время у
+// полосы позиции. Аргумент — доля 0…1 (при перетаскивании — предпросмотр).
+func (a *App) slider(value func() float64, commit func(float64), t Theme, playing func() bool,
+	label ...func(float64) string) *sliderView {
 	v := &sliderView{app: a, value: value, commit: commit, playing: playing, track: t.Hover, fill: t.Accent}
+	if len(label) > 0 {
+		v.label = label[0]
+	}
 	v.Self = v
 	return v
 }
@@ -181,14 +283,16 @@ func (a *App) slider(value func() float64, commit func(float64), t Theme, playin
 func (*sliderView) Mount(ui.BuildContext) gui.Widget { return newSliderWidget() }
 
 func (v *sliderView) Unmount(_ ui.BuildContext, widget gui.Widget) {
-	if stop := widget.(*sliderWidget).stop; stop != nil {
-		stop()
+	w := widget.(*sliderWidget)
+	if w.stop != nil {
+		w.stop()
 	}
+	w.dropLayout()
 }
 
 func (v *sliderView) Update(_ ui.BuildContext, widget gui.Widget) {
 	w := widget.(*sliderWidget)
-	w.value, w.commit, w.track, w.fill, w.playing = v.value, v.commit, brush(v.track), brush(v.fill), v.playing
+	w.value, w.commit, w.track, w.fill, w.playing, w.label = v.value, v.commit, brush(v.track), brush(v.fill), v.playing, v.label
 	if v.playing != nil && w.stop == nil {
 		w.stop = v.app.repaint(w, sliderFrame, func() bool { return w.playing != nil && w.playing() })
 	}

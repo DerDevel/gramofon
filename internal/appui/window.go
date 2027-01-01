@@ -378,9 +378,17 @@ func (a *App) playerBar(t Theme) ui.View {
 	if s.State == player.Loading {
 		fraction, commit, playing = func() float64 { return s.Progress }, func(float64) {}, nil
 	}
+	// Плавающий индикатор: пока курсор над полосой (или полоса тащится),
+	// над ним чернильная пилюля показывает, на какое время попадёт перемотка.
+	seekTime := func(f float64) string {
+		if s.Duration <= 0 {
+			return ""
+		}
+		return formatDuration(time.Duration(f * float64(s.Duration)))
+	}
 	seek := ui.HBox(
 		ui.Label(formatDuration(a.playhead())).Style(stCaption).MinWidth(42),
-		a.slider(fraction, commit, t, playing).MainWeight(1).MinHeight(22).Enabled(enabled && s.State != player.Loading),
+		a.slider(fraction, commit, t, playing, seekTime).MainWeight(1).MinHeight(22).Enabled(enabled && s.State != player.Loading),
 		ui.Label(formatDuration(s.Duration)).Style(stCaption).MinWidth(42),
 	).Spacing(12).CrossAlign(layout.CrossCenter)
 

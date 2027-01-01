@@ -226,8 +226,8 @@ const (
 var radii = map[string]float32{
 	stIconButton: 20, stChip: 18, stChipOn: 18, stTab: 10, stInput: 22,
 	stButton: 18, stPlay: 25, stGhost: 18, stDanger: 18, stCard: 10, stRow: 6, stRailItem: 6, stRailItemOn: 6, stPlayer: 0,
-		stShelfCard: 10, stSelectCard: 10, stPageTile: 10, stCircle: 64, stErrorBox: 4, stQR: 10, stStep: 10, stAvatar: 64,
-		stBanner: 10,
+	stShelfCard: 10, stSelectCard: 10, stPageTile: 10, stCircle: 64, stErrorBox: 4, stQR: 10, stStep: 10, stAvatar: 64,
+	stBanner:   10,
 	stMenuItem: 4, stLiveDot: 4, stAccentBar: 2,
 }
 
